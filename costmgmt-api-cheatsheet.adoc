@@ -427,12 +427,16 @@ On those routes an alias resolving to no readable cluster keeps the route's own
 empty outcome (`404 node not found` on node detail, an empty `200` on the hourly
 series), and a resolver failure is `503`.
 
-`filter[exact:cluster]` binds the alias literally and `exclude[cluster]`
-negates the membership. Both are honoured on the container and namespace lists
-and on `/history` and `/quality/*` (the GPU time-slicing history included).
-The aggregate readers that take one cluster — `/nodes`, `/pvcs`, `/snapshots`,
-`/snapshots/summary`, `/quota`, `/cluster-quota` — read the plain
-`filter[cluster]` form only and ignore the other two.
+`filter[exact:cluster]` binds the alias literally, `exclude[cluster]` negates
+the membership, and a repeated `filter[cluster]` is OR'd — on the container and
+namespace lists and on `/history` and `/quality/*`.
+
+The raw readers read the plain single-value form only, and differ in what an
+absent plain form does: `/nodes`, `/pvcs`, `/snapshots`, `/snapshots/summary`,
+`/quota` and `/cluster-quota` answer as though unfiltered, while
+`/gpu/timeslicing/history` and `/vms/{vm}/history` answer `400 cluster_uuid is
+required`. A repeated value keeps the first on all eight. Send exactly one
+plain value there — never `exact`/`exclude`.
 
 === Notification codes (reference)
 
