@@ -427,9 +427,11 @@ On those routes an alias resolving to no readable cluster keeps the route's own
 empty outcome (`404 node not found` on node detail, an empty `200` on the hourly
 series), and a resolver failure is `503`.
 
-`filter[exact:cluster]` binds the alias literally, `exclude[cluster]` negates
-the membership, and a repeated `filter[cluster]` is OR'd — on the container and
-namespace lists and on `/history` and `/quality/*`.
+`filter[exact:cluster]` binds the alias literally, `exclude[cluster]` removes a
+cluster whose alias matches the value exactly and case-insensitively (no
+substring: `exclude[cluster]=prod` never removes `prod-east`), and a repeated
+`filter[cluster]` is OR'd — on the container and namespace lists and on
+`/history` and `/quality/*`.
 
 The raw readers read the plain single-value form only, and differ in what an
 absent plain form does: `/nodes`, `/pvcs`, `/snapshots`, `/snapshots/summary`,
