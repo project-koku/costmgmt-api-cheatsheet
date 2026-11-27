@@ -1,0 +1,38 @@
+meta {
+  name: Node recommendations - alias returns every matching cluster
+  type: http
+  seq: 1
+}
+
+get {
+  url: https://console.redhat.com/api/cost-management/v1/recommendations/openshift/nodes?filter[cluster]=demolab&limit=10
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[cluster]: demolab
+  limit: 10
+}
+
+docs {
+  `filter[cluster]` takes a cluster UUID or an alias substring on every
+  Optimizations list surface, and means the same thing everywhere:
+
+  - A value that parses as a UUID binds that cluster exactly.
+  - Any other value is an org-scoped, case-insensitive **substring of the
+    cluster alias**, and the response is the **union** of every matching
+    cluster's rows. `filter[cluster]=prod` returns `prod-east` and `prod-west`
+    together, each row carrying its own `cluster_uuid` — never just the first
+    match.
+  - The union is intersected with your RBAC grant. A value that matches nothing
+    you may read returns an empty `data` array, not a `403`.
+
+  Use this shape for every list and aggregate endpoint, and for endpoints whose
+  rows carry the cluster (history, quality, snapshot summary).
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

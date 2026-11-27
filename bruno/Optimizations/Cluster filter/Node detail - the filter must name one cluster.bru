@@ -1,0 +1,48 @@
+meta {
+  name: Node detail - the filter must name one cluster
+  type: http
+  seq: 2
+}
+
+get {
+  url: https://console.redhat.com/api/cost-management/v1/recommendations/openshift/nodes/worker-0?cluster_uuid=11111111-2222-3333-4444-555555555555
+  body: none
+  auth: inherit
+}
+
+params:query {
+  cluster_uuid: 11111111-2222-3333-4444-555555555555
+  term: medium
+}
+
+docs {
+  This route renders **one** node, so the cluster filter must resolve to exactly
+  one cluster you may read. Pass a cluster UUID, or an alias specific enough to
+  match one cluster.
+
+  An alias matching several clusters answers **400**, with `status: "error"` and
+  a message naming the match count and the way out:
+
+  `filter[cluster] "prod" resolves to 2 clusters; this surface returns one cluster - pass a cluster UUID or a narrower alias`
+
+  This is deliberate. Node names repeat across clusters (`worker-0` exists
+  everywhere), and the payload carries a single `cluster_uuid` while its
+  `daily_digests` describe days - an ambiguous request has no truthful answer,
+  so it is refused instead of mixing two clusters' sizing numbers and days
+  under one label.
+
+  Other outcomes on this route: an alias resolving to no readable cluster keeps
+  `404 node not found`, and a resolver failure is `503`. The hourly series
+  keeps an empty `200` (count 0) when nothing matches, since an empty series is
+  a truthful answer there.
+
+  The same rule applies to `/node/{node}/hourly-utilization` (one series, no
+  cluster column) and to the single-object detail routes `/vm/detail`,
+  `/pvcs/detail`, `/quota/detail` and `/cluster-quota/detail`. Lists and
+  row-carrying history endpoints keep the union.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

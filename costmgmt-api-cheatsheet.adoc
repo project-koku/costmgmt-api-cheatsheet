@@ -386,6 +386,54 @@ GET /api/cost-management/v1/tags/openshift/my-tag-key/
 
 == Optimizations (Resource Optimization for OpenShift)
 
+[[cluster-filter]]
+=== Cluster filter: one rule on every Optimizations surface
+
+`filter[cluster]` — and the flat forms `cluster` and `cluster_uuid` — means the
+same thing everywhere:
+
+* A value that parses as a UUID binds that cluster exactly.
+* Any other value is an org-scoped, case-insensitive **substring of the cluster
+  alias**, and the result is the **union** of every matching cluster's rows.
+  `filter[cluster]=prod` returns `prod-east` and `prod-west` together, each row
+  carrying its own `cluster_uuid` — not just the first match.
+* The union is intersected with your RBAC grant. A value matching nothing you
+  may read returns an empty `data` array, not `403`.
+
+This holds for list, aggregate and row-carrying history endpoints
+(`/history`, `/quality/*`, `/snapshots/summary`, GPU time-slicing history,
+`/vms/{vm}/history`).
+
+Some responses can hold only **one** cluster: a single object (node detail,
+`/vm/detail`, `/pvcs/detail`, `/quota/detail`, `/cluster-quota/detail`) or one
+series whose rows carry no cluster column
+(`/node/{node}/hourly-utilization`). Node names repeat across clusters, so an
+alias matching several clusters there has no truthful answer and is refused:
+
+----
+GET /api/cost-management/v1/recommendations/openshift/nodes/worker-0?cluster_uuid=11111111-2222-3333-4444-555555555555
+----
+
+----
+HTTP/1.1 400 Bad Request
+
+{
+  "status": "error",
+  "message": "filter[cluster] \"prod\" resolves to 2 clusters; this surface returns one cluster — pass a cluster UUID or a narrower alias"
+}
+----
+
+On those routes an alias resolving to no readable cluster keeps the route's own
+empty outcome (`404 node not found` on node detail, an empty `200` on the hourly
+series), and a resolver failure is `503`.
+
+`filter[exact:cluster]` binds the alias literally and `exclude[cluster]`
+negates the membership. Both are honoured on the container and namespace lists
+and on `/history` and `/quality/*` (the GPU time-slicing history included).
+The aggregate readers that take one cluster — `/nodes`, `/pvcs`, `/snapshots`,
+`/snapshots/summary`, `/quota`, `/cluster-quota` — read the plain
+`filter[cluster]` form only and ignore the other two.
+
 === Notification codes (reference)
 
 Machine-readable catalog of all notification codes (no auth required). Optional `filter[plugin]` for `container`, `namespace`, `node`, `gpu`, `pvc`, `snapshot`, `vm`, `quota`, or `cluster-quota`.
@@ -975,9 +1023,10 @@ GET /api/cost-management/v1/recommendations/openshift/history?filter[tag:environ
 
 History accepts `filter[engine]=cost|performance` (preferred) or legacy flat `?engine=cost`.
 Term filter accepts canonical forms (`short_term`, `medium_term`, `long_term`); legacy values (`short`, `medium`, `long`) are also accepted and normalized.
-`filter[cluster]` (and legacy `?cluster=`) match the cluster **alias**, exact match — pass
-the `cluster_alias` the detail/row response serves, not the cluster UUID (which returns
-0 rows unless it happens to be the alias).
+`filter[cluster]` (and legacy `?cluster=`) follow the
+[shared cluster filter](#cluster-filter):
+a cluster UUID binds exactly, any other value is a case-insensitive alias
+substring, and every matching cluster's rows are returned.
 Response includes 21 `expl_*` explanation columns (nullable, omitted when nil) providing recommendation context: data days, decay half-life, CPU/memory cost/perf percentiles, usage statistics, adaptive margins, trend slopes, OOM counts, floor flags, and idle state.
 
 Recommendation quality metrics are available for 5 entity types, each with its own endpoint and entity-specific columns:
@@ -1287,7 +1336,7 @@ List filters (bracket syntax preferred): `filter[cluster]`, `filter[node]`, `fil
 
 RBAC: node list and detail require `cost-management.openshift.node` permission (node name scope) in addition to cluster access via `cost-management.openshift.cluster`. Empty results when the user has no intersecting cluster/node permissions.
 
-Single-node detail: `GET .../nodes/{node}?filter[cluster]=CLUSTER_UUID` (registered). List-filter equivalent: `filter[node]` + `filter[cluster]` with `limit=1` (same response shape).
+Single-node detail: `GET .../nodes/{node}?filter[cluster]=CLUSTER_UUID` (registered). List-filter equivalent: `filter[node]` + `filter[cluster]` with `limit=1` (same response shape). This route renders one node, so `filter[cluster]` must resolve to **one** readable cluster — an alias matching several answers `400` rather than merging two clusters' sizing numbers and days under one `cluster_uuid` (see <<cluster-filter,cluster filter>>).
 
 ----
 GET /api/cost-management/v1/recommendations/openshift/nodes?filter[is_underutilized]=true
@@ -1343,7 +1392,7 @@ GET /api/cost-management/v1/recommendations/openshift/node/{node-name}/hourly-ut
 GET /api/cost-management/v1/recommendations/openshift/node/{node-name}/hourly-utilization?cluster_uuid=CLUSTER_UUID&days=30
 ----
 
-Required: path parameter `node-name`, query parameter `cluster_uuid` (or `filter[cluster]`). Optional: `days` (default 14, max 90).
+Required: path parameter `node-name`, query parameter `cluster_uuid` (or `filter[cluster]`). Optional: `days` (default 14, max 90). The series carries no cluster column, so the filter must resolve to **one** readable cluster — an ambiguous alias answers `400` (see <<cluster-filter,cluster filter>>).
 
 Each data point returns `report_date`, `hour` (0–23), `cpu_usage_p95_mc`, `mem_usage_p95_kib`, `sample_count`, `max_pod_count`. Data is stored in `hourly_node_digests`; retention controlled by `ROS_HOURLY_NODE_DIGESTS_RETENTION_DAYS` (default 90).
 
@@ -1369,6 +1418,8 @@ Detail for a single PVC (all configured terms + `historical_usage`):
 GET /api/cost-management/v1/recommendations/openshift/pvcs/detail?cluster_uuid=CLUSTER_UUID&namespace=production&persistentvolumeclaim=old-logs
 GET /api/cost-management/v1/recommendations/openshift/pvcs/detail?filter[cluster]=CLUSTER_UUID&filter[project]=production&persistentvolumeclaim=old-logs
 ----
+
+This route renders one PVC, so `filter[cluster]` must resolve to one readable cluster; an alias matching several answers `400` (see <<cluster-filter,cluster filter>>).
 
 PVC threshold and term settings:
 
@@ -1484,7 +1535,7 @@ GET /api/cost-management/v1/recommendations/openshift/quota/detail?cluster_uuid=
 
 Available filters:
 
-* `filter[cluster]` — cluster UUID (exact match)
+* `filter[cluster]` — UUID (exact) or alias (case-insensitive substring; every matching cluster's rows — see <<cluster-filter,cluster filter>>)
 * `filter[project]` — namespace name (exact match)
 * `filter[tag:<key>]` — namespace tag (requires `ROS_TAGS_ENABLED=true`)
 * `filter[quota_name]` — ResourceQuota object name (alias `filter[resource_quota_name]`)
@@ -1559,7 +1610,7 @@ Code **73** (`CLUSTER_QUOTA_AT_CAPACITY`) applies to ClusterResourceQuota rows o
 
 ==== Detail and history
 
-`GET /api/cost-management/v1/recommendations/openshift/quota/detail` returns one recommendation object (not wrapped in `data`). Required query parameters: `cluster_uuid`, `namespace` (alias `filter[project]`). Optional: `quota_name` (alias `filter[resource_quota_name]`) when multiple ResourceQuota objects exist in the namespace.
+`GET /api/cost-management/v1/recommendations/openshift/quota/detail` returns one recommendation object (not wrapped in `data`). Required query parameters: `cluster_uuid`, `namespace` (alias `filter[project]`). Optional: `quota_name` (alias `filter[resource_quota_name]`) when multiple ResourceQuota objects exist in the namespace. Because it renders one object, `filter[cluster]` must resolve to one readable cluster; an alias matching several answers `400` (see <<cluster-filter,cluster filter>>).
 
 The response includes the same fields as a list row plus `headroom_basis_points` and a `history[]` array of per-resource snapshots for trend charts. Each history entry includes `recorded_at`, `resource`, `recommendation_type`, `risk_level`, and optional `recommended_hard`, `current_hard`, `current_used`, and `utilization_percent` from the previous observation.
 
@@ -1626,7 +1677,7 @@ GET /api/cost-management/v1/recommendations/openshift/cluster-quota/detail?clust
 
 Available filters:
 
-* `filter[cluster]` — cluster UUID (exact match)
+* `filter[cluster]` — UUID (exact) or alias (case-insensitive substring). On this list every matching cluster's rows are returned; the `/detail` route renders one CRQ, so there the filter must resolve to one cluster or it answers `400` (see <<cluster-filter,cluster filter>>)
 * `filter[cluster_quota_name]` — CRQ object name (aliases: `filter[cluster_resource_quota]`, `filter[crq]`)
 * `filter[project]` — namespace that belongs to the CRQ selector (`filter[namespace]` accepted as alias)
 * `filter[recommendation_type]` — `tighten`, `raise`, `optimal`, or `none`
@@ -2090,7 +2141,7 @@ GET /api/cost-management/v1/recommendations/openshift/vm/detail?cluster_uuid=UUI
 GET /api/cost-management/v1/recommendations/openshift/vm/detail?cluster_uuid=UUID&vm_name=NAME&namespace=NS&term=medium_term&engine=cost
 ----
 
-Required: `cluster_uuid`, `vm_name`, `namespace`. Optional: `term` (default `medium_term`), `engine` (default `cost`).
+Required: `cluster_uuid`, `vm_name`, `namespace`. Optional: `term` (default `medium_term`), `engine` (default `cost`). This route renders one VM, so `filter[cluster]` must resolve to one readable cluster; an alias matching several answers `400` (see <<cluster-filter,cluster filter>>).
 
 `io_profile.pattern` classifies disk I/O from peak p95 throughput and IOPS: `sequential`, `random`, `mixed`, `low-io`, or empty when metrics are missing. Codes **58** and **59** align with `sequential` and `random` patterns.
 
