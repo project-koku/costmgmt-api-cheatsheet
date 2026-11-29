@@ -229,6 +229,8 @@ summary { cursor: pointer; font-weight: 500; }
 </li>
 <li><a href="#_optimizations_resource_optimization_for_openshift">Optimizations (Resource Optimization for OpenShift)</a>
 <ul class="sectlevel2">
+<li><a href="#cluster-filter">Cluster filter: one rule on every Optimizations surface</a></li>
+<li><a href="#unsupported-query-keys">Unsupported query keys answer <code>400</code>, not an empty page</a></li>
 <li><a href="#_notification_codes_reference">Notification codes (reference)</a></li>
 <li><a href="#_fleet_summary">Fleet summary</a></li>
 <li><a href="#_container_recommendations">Container recommendations</a></li>
@@ -812,6 +814,137 @@ GET /api/cost-management/v1/tags/gcp/</pre>
 <div class="sect1">
 <h2 id="_optimizations_resource_optimization_for_openshift">Optimizations (Resource Optimization for OpenShift)</h2>
 <div class="sectionbody">
+<div class="sect2">
+<h3 id="cluster-filter">Cluster filter: one rule on every Optimizations surface</h3>
+<div class="paragraph">
+<p><code>filter[cluster]</code> — and the flat forms <code>cluster</code> and <code>cluster_uuid</code> — means the
+same thing everywhere:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>A value that parses as a UUID binds that cluster exactly.</p>
+</li>
+<li>
+<p>Any other value is an org-scoped, case-insensitive <strong>substring of the cluster
+alias</strong>, and the result is the <strong>union</strong> of every matching cluster&#8217;s rows.
+<code>filter[cluster]=prod</code> returns <code>prod-east</code> and <code>prod-west</code> together, each row
+carrying its own <code>cluster_uuid</code> — not just the first match.</p>
+</li>
+<li>
+<p>The union is intersected with your RBAC grant. A value matching nothing you
+may read returns an empty <code>data</code> array, not <code>403</code>.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>This holds for list, aggregate and row-carrying history endpoints
+(<code>/history</code>, <code>/quality/*</code>, <code>/snapshots/summary</code>, GPU time-slicing history,
+<code>/vms/{vm}/history</code>).</p>
+</div>
+<div class="paragraph">
+<p>Some responses can hold only <strong>one</strong> cluster: a single object (node detail,
+<code>/vm/detail</code>, <code>/pvcs/detail</code>, <code>/quota/detail</code>, <code>/cluster-quota/detail</code>) or one
+series whose rows carry no cluster column
+(<code>/node/{node}/hourly-utilization</code>). Node names repeat across clusters, so an
+alias matching several clusters there has no truthful answer and is refused:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>GET /api/cost-management/v1/recommendations/openshift/nodes/worker-0?cluster_uuid=11111111-2222-3333-4444-555555555555</pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>HTTP/1.1 400 Bad Request
+
+{
+  "status": "error",
+  "message": "filter[cluster] \"prod\" resolves to 2 clusters; this surface returns one cluster — pass a cluster UUID or a narrower alias"
+}</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>On those routes an alias resolving to no readable cluster keeps the route&#8217;s own
+empty outcome (<code>404 node not found</code> on node detail, an empty <code>200</code> on the hourly
+series), and a resolver failure is <code>503</code>.</p>
+</div>
+<div class="paragraph">
+<p><code>filter[exact:cluster]</code> binds the alias literally, <code>exclude[cluster]</code> removes a
+cluster whose alias matches the value exactly and case-insensitively (no
+substring: <code>exclude[cluster]=prod</code> never removes <code>prod-east</code>), and a repeated
+<code>filter[cluster]</code> is OR&#8217;d — on the container and namespace lists and on
+<code>/history</code> and <code>/quality/*</code>.</p>
+</div>
+<div class="paragraph">
+<p>The raw readers read the plain single-value form only, and differ in what an
+absent plain form does: <code>/nodes</code>, <code>/pvcs</code>, <code>/snapshots</code>, <code>/snapshots/summary</code>,
+<code>/quota</code> and <code>/cluster-quota</code> answer as though unfiltered, while
+<code>/gpu/timeslicing/history</code> and <code>/vms/{vm}/history</code> answer <code>400 cluster_uuid is
+required</code>. A repeated value keeps the first on all eight. Send exactly one
+plain value there — never <code>exact</code>/<code>exclude</code>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="unsupported-query-keys">Unsupported query keys answer <code>400</code>, not an empty page</h3>
+<div class="paragraph">
+<p>A query key a route does not read used to be ignored, so a typo answered the
+unfiltered set — which reads like “nothing matched” until you notice that
+nothing was filtered. Every registered route now checks the bracket families
+that name a field — <code>filter[&#8230;&#8203;]</code>, <code>exclude[&#8230;&#8203;]</code>, <code>order_by[&#8230;&#8203;]</code>,
+<code>group_by[&#8230;&#8203;]</code> — against the keys it reads, and refuses one it does not know:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>GET /api/cost-management/v1/recommendations/openshift/notification-codes?filter[bogus]=1</pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>HTTP/1.1 400 Bad Request
+
+{
+  "status": "error",
+  "message": "unsupported query key \"filter[bogus]\"; this route accepts: filter[plugin]"
+}</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The message names every rejected key, sorted, and the accepted set for <strong>that</strong>
+route, so the request can be corrected without reading the source. Several
+unknown keys are reported together (<code>unsupported query keys "…", "…"</code>), and a
+route that reads no filter at all ends with
+<code>this route accepts no filter parameters</code>.</p>
+</div>
+<div class="paragraph">
+<p>What is never rejected:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>Bare top-level parameters.</strong> <code>?_=1712345678</code> cache busters, flat aliases
+(<code>?cluster_uuid=…</code>, <code>?is_idle=true</code>) and parameters this contract does not
+model keep the silent-ignore behaviour they always had. Only the four bracket
+families are checked.</p>
+</li>
+<li>
+<p><strong>Tag keys.</strong> <code>filter[tag:&lt;key&gt;]</code> and <code>exclude[tag:&lt;key&gt;]</code> are never
+rejected, whether or not the route or <code>ROS_TAGS_ENABLED</code> handles tags: an
+unmatched tag is an empty result, not a client error (ADR-0227).</p>
+</li>
+<li>
+<p><strong>Values.</strong> The check is about key names. An unknown enum value or an
+unorderable <code>order_by</code> field still reaches the handler and gets the handler&#8217;s
+own <code>400</code>, with its own message.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p><code>filter[exact:x]</code> and <code>exclude[x]</code> are accepted exactly where <code>filter[x]</code> is, so
+a typo inside either is caught too. Authorization runs first: an unauthenticated
+or unentitled caller still sees <code>403</code>, never this list of keys.</p>
+</div>
+</div>
 <div class="sect2">
 <h3 id="_notification_codes_reference">Notification codes (reference)</h3>
 <div class="paragraph">
@@ -1701,9 +1834,10 @@ GET /api/cost-management/v1/recommendations/openshift/history?filter[tag:environ
 <div class="paragraph">
 <p>History accepts <code>filter[engine]=cost|performance</code> (preferred) or legacy flat <code>?engine=cost</code>.
 Term filter accepts canonical forms (<code>short_term</code>, <code>medium_term</code>, <code>long_term</code>); legacy values (<code>short</code>, <code>medium</code>, <code>long</code>) are also accepted and normalized.
-<code>filter[cluster]</code> (and legacy <code>?cluster=</code>) match the cluster <strong>alias</strong>, exact match — pass
-the <code>cluster_alias</code> the detail/row response serves, not the cluster UUID (which returns
-0 rows unless it happens to be the alias).
+<code>filter[cluster]</code> (and legacy <code>?cluster=</code>) follow the
+[shared cluster filter](#cluster-filter):
+a cluster UUID binds exactly, any other value is a case-insensitive alias
+substring, and every matching cluster&#8217;s rows are returned.
 Response includes 21 <code>expl_*</code> explanation columns (nullable, omitted when nil) providing recommendation context: data days, decay half-life, CPU/memory cost/perf percentiles, usage statistics, adaptive margins, trend slopes, OOM counts, floor flags, and idle state.</p>
 </div>
 <div class="paragraph">
@@ -2182,7 +2316,7 @@ GET /api/cost-management/v1/recommendations/openshift/nodes?format=csv</pre>
 <p>RBAC: node list and detail require <code>cost-management.openshift.node</code> permission (node name scope) in addition to cluster access via <code>cost-management.openshift.cluster</code>. Empty results when the user has no intersecting cluster/node permissions.</p>
 </div>
 <div class="paragraph">
-<p>Single-node detail: <code>GET &#8230;&#8203;/nodes/{node}?filter[cluster]=CLUSTER_UUID</code> (registered). List-filter equivalent: <code>filter[node]</code> + <code>filter[cluster]</code> with <code>limit=1</code> (same response shape).</p>
+<p>Single-node detail: <code>GET &#8230;&#8203;/nodes/{node}?filter[cluster]=CLUSTER_UUID</code> (registered). List-filter equivalent: <code>filter[node]</code> + <code>filter[cluster]</code> with <code>limit=1</code> (same response shape). This route renders one node, so <code>filter[cluster]</code> must resolve to <strong>one</strong> readable cluster — an alias matching several answers <code>400</code> rather than merging two clusters' sizing numbers and days under one <code>cluster_uuid</code> (see <a href="#cluster-filter">cluster filter</a>).</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -2257,7 +2391,7 @@ GET /api/cost-management/v1/recommendations/openshift/node/{node-name}/hourly-ut
 </div>
 </div>
 <div class="paragraph">
-<p>Required: path parameter <code>node-name</code>, query parameter <code>cluster_uuid</code> (or <code>filter[cluster]</code>). Optional: <code>days</code> (default 14, max 90).</p>
+<p>Required: path parameter <code>node-name</code>, query parameter <code>cluster_uuid</code> (or <code>filter[cluster]</code>). Optional: <code>days</code> (default 14, max 90). The series carries no cluster column, so the filter must resolve to <strong>one</strong> readable cluster — an ambiguous alias answers <code>400</code> (see <a href="#cluster-filter">cluster filter</a>).</p>
 </div>
 <div class="paragraph">
 <p>Each data point returns <code>report_date</code>, <code>hour</code> (0–23), <code>cpu_usage_p95_mc</code>, <code>mem_usage_p95_kib</code>, <code>sample_count</code>, <code>max_pod_count</code>. Data is stored in <code>hourly_node_digests</code>; retention controlled by <code>ROS_HOURLY_NODE_DIGESTS_RETENTION_DAYS</code> (default 90).</p>
@@ -2290,6 +2424,9 @@ GET /api/cost-management/v1/recommendations/openshift/pvcs?format=csv</pre>
 <pre>GET /api/cost-management/v1/recommendations/openshift/pvcs/detail?cluster_uuid=CLUSTER_UUID&amp;namespace=production&amp;persistentvolumeclaim=old-logs
 GET /api/cost-management/v1/recommendations/openshift/pvcs/detail?filter[cluster]=CLUSTER_UUID&amp;filter[project]=production&amp;persistentvolumeclaim=old-logs</pre>
 </div>
+</div>
+<div class="paragraph">
+<p>This route renders one PVC, so <code>filter[cluster]</code> must resolve to one readable cluster; an alias matching several answers <code>400</code> (see <a href="#cluster-filter">cluster filter</a>).</p>
 </div>
 <div class="paragraph">
 <p>PVC threshold and term settings:</p>
@@ -2484,7 +2621,7 @@ GET /api/cost-management/v1/recommendations/openshift/quota/detail?cluster_uuid=
 <div class="ulist">
 <ul>
 <li>
-<p><code>filter[cluster]</code> — cluster UUID (exact match)</p>
+<p><code>filter[cluster]</code> — UUID (exact) or alias (case-insensitive substring; every matching cluster&#8217;s rows — see <a href="#cluster-filter">cluster filter</a>)</p>
 </li>
 <li>
 <p><code>filter[project]</code> — namespace name (exact match)</p>
@@ -2609,7 +2746,7 @@ Code <strong>73</strong> (<code>CLUSTER_QUOTA_AT_CAPACITY</code>) applies to Clu
 <div class="sect3">
 <h4 id="_detail_and_history">Detail and history</h4>
 <div class="paragraph">
-<p><code>GET /api/cost-management/v1/recommendations/openshift/quota/detail</code> returns one recommendation object (not wrapped in <code>data</code>). Required query parameters: <code>cluster_uuid</code>, <code>namespace</code> (alias <code>filter[project]</code>). Optional: <code>quota_name</code> (alias <code>filter[resource_quota_name]</code>) when multiple ResourceQuota objects exist in the namespace.</p>
+<p><code>GET /api/cost-management/v1/recommendations/openshift/quota/detail</code> returns one recommendation object (not wrapped in <code>data</code>). Required query parameters: <code>cluster_uuid</code>, <code>namespace</code> (alias <code>filter[project]</code>). Optional: <code>quota_name</code> (alias <code>filter[resource_quota_name]</code>) when multiple ResourceQuota objects exist in the namespace. Because it renders one object, <code>filter[cluster]</code> must resolve to one readable cluster; an alias matching several answers <code>400</code> (see <a href="#cluster-filter">cluster filter</a>).</p>
 </div>
 <div class="paragraph">
 <p>The response includes the same fields as a list row plus <code>headroom_basis_points</code> and a <code>history[]</code> array of per-resource snapshots for trend charts. Each history entry includes <code>recorded_at</code>, <code>resource</code>, <code>recommendation_type</code>, <code>risk_level</code>, and optional <code>recommended_hard</code>, <code>current_hard</code>, <code>current_used</code>, and <code>utilization_percent</code> from the previous observation.</p>
@@ -2696,7 +2833,7 @@ GET /api/cost-management/v1/recommendations/openshift/cluster-quota/detail?clust
 <div class="ulist">
 <ul>
 <li>
-<p><code>filter[cluster]</code> — cluster UUID (exact match)</p>
+<p><code>filter[cluster]</code> — UUID (exact) or alias (case-insensitive substring). On this list every matching cluster&#8217;s rows are returned; the <code>/detail</code> route renders one CRQ, so there the filter must resolve to one cluster or it answers <code>400</code> (see <a href="#cluster-filter">cluster filter</a>)</p>
 </li>
 <li>
 <p><code>filter[cluster_quota_name]</code> — CRQ object name (aliases: <code>filter[cluster_resource_quota]</code>, <code>filter[crq]</code>)</p>
@@ -3309,6 +3446,7 @@ GET /api/cost-management/v1/recommendations/openshift/vm?filter[confidence]=high
 GET /api/cost-management/v1/recommendations/openshift/vm?filter[is_idle]=true
 GET /api/cost-management/v1/recommendations/openshift/vm?filter[is_abandoned]=true
 GET /api/cost-management/v1/recommendations/openshift/vm?filter[is_oversized]=true
+GET /api/cost-management/v1/recommendations/openshift/vm?filter[is_power_off_candidate]=true
 GET /api/cost-management/v1/recommendations/openshift/vm?filter[guest_agent_detected]=true
 GET /api/cost-management/v1/recommendations/openshift/vm?filter[has_gpu]=true
 GET /api/cost-management/v1/recommendations/openshift/vm?filter[gpu_classification]=underutilized
@@ -3370,7 +3508,7 @@ GET /api/cost-management/v1/recommendations/openshift/vm?limit=20&amp;after=&lt;
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>high</code>, <code>moderate</code>, or <code>low</code></p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>is_idle</code>, <code>is_abandoned</code>, <code>is_oversized</code>, <code>guest_agent_detected</code>, <code>has_gpu</code>, <code>is_network_bound</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>is_idle</code>, <code>is_abandoned</code>, <code>is_oversized</code>, <code>is_power_off_candidate</code>, <code>guest_agent_detected</code>, <code>has_gpu</code>, <code>is_network_bound</code></p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>true</code> or <code>false</code></p></td>
 </tr>
 <tr>
@@ -3391,7 +3529,7 @@ GET /api/cost-management/v1/recommendations/openshift/vm?limit=20&amp;after=&lt;
 <p>Each list item includes <code>metadata.is_network_bound</code> (<code>true</code> when sustained network metrics qualify the VM for <strong>n1</strong> network-optimized instance types). Use <code>filter[is_network_bound]=true</code> or <code>false</code> to narrow the list server-side.</p>
 </div>
 <div class="paragraph">
-<p>Power-off metadata: <code>metadata.is_power_off_candidate</code> (code <strong>64</strong>) — VM is idle on many observed days but not permanently abandoned; <code>metadata.power_off_idle_pct</code> (integer, nullable) — percent of observed days classified as idle.</p>
+<p>Power-off metadata: <code>metadata.is_power_off_candidate</code> (code <strong>64</strong>) — VM is idle on many observed days but not permanently abandoned; <code>metadata.power_off_idle_pct</code> (integer, nullable) — percent of observed days classified as idle. Narrow the list server-side with <code>filter[is_power_off_candidate]=true</code>; <code>false</code> is the complement, exactly as the other boolean filters behave.</p>
 </div>
 <div class="paragraph">
 <p>Placement metadata (no list filters yet): <code>metadata.is_redundant_placement</code> (code <strong>60</strong>), <code>metadata.has_shared_storage</code> (code <strong>62</strong>), <code>metadata.numa_oversized</code> (code <strong>63</strong>). Code <strong>61</strong> is uneven node distribution (notification only).</p>
@@ -3409,7 +3547,7 @@ GET /api/cost-management/v1/recommendations/openshift/vm/detail?cluster_uuid=UUI
 </div>
 </div>
 <div class="paragraph">
-<p>Required: <code>cluster_uuid</code>, <code>vm_name</code>, <code>namespace</code>. Optional: <code>term</code> (default <code>medium_term</code>), <code>engine</code> (default <code>cost</code>).</p>
+<p>Required: <code>cluster_uuid</code>, <code>vm_name</code>, <code>namespace</code>. Optional: <code>term</code> (default <code>medium_term</code>), <code>engine</code> (default <code>cost</code>). This route renders one VM, so <code>filter[cluster]</code> must resolve to one readable cluster; an alias matching several answers <code>400</code> (see <a href="#cluster-filter">cluster filter</a>).</p>
 </div>
 <div class="paragraph">
 <p><code>io_profile.pattern</code> classifies disk I/O from peak p95 throughput and IOPS: <code>sequential</code>, <code>random</code>, <code>mixed</code>, <code>low-io</code>, or empty when metrics are missing. Codes <strong>58</strong> and <strong>59</strong> align with <code>sequential</code> and <code>random</code> patterns.</p>
@@ -5154,7 +5292,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-11-18 12:01:01 +0100
+Last updated 2026-11-29 02:21:46 +0100
 </div>
 </div>
 </body>

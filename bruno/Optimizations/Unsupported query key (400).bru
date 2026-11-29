@@ -1,0 +1,38 @@
+meta {
+  name: Unsupported query key (400)
+  type: http
+  seq: 245
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/notification-codes?filter[bogus]=1
+  body: none
+  auth: inherit
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+}
+
+params:query {
+  filter[bogus]: 1
+}
+
+docs {
+  A bracket key the route does not read answers 400 and names the accepted set, instead of returning the unfiltered payload — a typo used to look like "nothing matched".
+
+  Checked families: filter[...], exclude[...], order_by[...], group_by[...]. Never rejected: bare top-level parameters (?_=… cache busters, flat aliases such as cluster_uuid / is_idle) and tag keys (filter[tag:<key>], always accepted). Unknown values and unorderable order_by fields are still the handler's own 400.
+
+  Example message: unsupported query key "filter[bogus]"; this route accepts: filter[plugin]
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 400
+  res.body.status: eq error
+  res.body.message: contains unsupported query key
+}

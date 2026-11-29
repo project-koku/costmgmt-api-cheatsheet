@@ -1,0 +1,40 @@
+meta {
+  name: VM filter - power off candidate
+  type: http
+  seq: 244
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/vm?filter[is_power_off_candidate]=true&limit=20&offset=0
+  body: none
+  auth: inherit
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+}
+
+params:query {
+  filter[is_power_off_candidate]: true
+  limit: 20
+  offset: 0
+}
+
+docs {
+  filter[is_power_off_candidate]=true — list only VMs classified as power-off candidates (notification **64**): idle on many observed days, but not permanently abandoned.
+
+  Complements metadata.is_power_off_candidate on each row, and metadata.power_off_idle_pct carries the percent of observed days classified idle. false is the complement, exactly like is_idle / is_abandoned / is_oversized.
+
+  The UI sends the flat is_power_off_candidate=true; both spellings are accepted.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.body.meta.count: isNumber
+  res.body.data: isArray
+}
