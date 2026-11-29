@@ -440,6 +440,51 @@ absent plain form does: `/nodes`, `/pvcs`, `/snapshots`, `/snapshots/summary`,
 required`. A repeated value keeps the first on all eight. Send exactly one
 plain value there — never `exact`/`exclude`.
 
+[[unsupported-query-keys]]
+=== Unsupported query keys answer `400`, not an empty page
+
+A query key a route does not read used to be ignored, so a typo answered the
+unfiltered set — which reads like “nothing matched” until you notice that
+nothing was filtered. Every registered route now checks the bracket families
+that name a field — `filter[...]`, `exclude[...]`, `order_by[...]`,
+`group_by[...]` — against the keys it reads, and refuses one it does not know:
+
+----
+GET /api/cost-management/v1/recommendations/openshift/notification-codes?filter[bogus]=1
+----
+
+----
+HTTP/1.1 400 Bad Request
+
+{
+  "status": "error",
+  "message": "unsupported query key \"filter[bogus]\"; this route accepts: filter[plugin]"
+}
+----
+
+The message names every rejected key, sorted, and the accepted set for **that**
+route, so the request can be corrected without reading the source. Several
+unknown keys are reported together (`unsupported query keys "…", "…"`), and a
+route that reads no filter at all ends with
+`this route accepts no filter parameters`.
+
+What is never rejected:
+
+* **Bare top-level parameters.** `?_=1712345678` cache busters, flat aliases
+  (`?cluster_uuid=…`, `?is_idle=true`) and parameters this contract does not
+  model keep the silent-ignore behaviour they always had. Only the four bracket
+  families are checked.
+* **Tag keys.** `filter[tag:<key>]` and `exclude[tag:<key>]` are never
+  rejected, whether or not the route or `ROS_TAGS_ENABLED` handles tags: an
+  unmatched tag is an empty result, not a client error (ADR-0227).
+* **Values.** The check is about key names. An unknown enum value or an
+  unorderable `order_by` field still reaches the handler and gets the handler's
+  own `400`, with its own message.
+
+`filter[exact:x]` and `exclude[x]` are accepted exactly where `filter[x]` is, so
+a typo inside either is caught too. Authorization runs first: an unauthenticated
+or unentitled caller still sees `403`, never this list of keys.
+
 === Notification codes (reference)
 
 Machine-readable catalog of all notification codes (no auth required). Optional `filter[plugin]` for `container`, `namespace`, `node`, `gpu`, `pvc`, `snapshot`, `vm`, `quota`, or `cluster-quota`.
