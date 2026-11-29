@@ -3535,7 +3535,7 @@ GET /api/cost-management/v1/recommendations/openshift/vm?limit=20&amp;after=&lt;
 <p>Placement metadata (no list filters yet): <code>metadata.is_redundant_placement</code> (code <strong>60</strong>), <code>metadata.has_shared_storage</code> (code <strong>62</strong>), <code>metadata.numa_oversized</code> (code <strong>63</strong>). Code <strong>61</strong> is uneven node distribution (notification only).</p>
 </div>
 <div class="paragraph">
-<p><code>order_by</code> (default <code>vm_name</code>): <code>vm_name</code>, <code>namespace</code>, <code>current_vcpu</code>, <code>current_memory_gib</code>, <code>guest_os</code>, <code>recommended_vcpu</code>, <code>recommended_memory_gib</code>, <code>is_idle</code>, <code>is_abandoned</code>, <code>is_oversized</code>, <code>confidence</code>, <code>estimated_monthly_savings</code>, <code>last_recommended_at</code>. Use <code>order_how=asc</code> or <code>desc</code>. (<code>savings</code> and <code>savings_amount</code> accepted as deprecated aliases.)</p>
+<p><code>order_by</code> (default <code>vm_name</code>): <code>vm_name</code>, <code>namespace</code>, <code>current_vcpu</code>, <code>current_memory_gib</code>, <code>guest_os</code>, <code>recommended_vcpu</code>, <code>recommended_memory_gib</code>, <code>category</code>, <code>confidence</code>, <code>estimated_monthly_savings</code>, <code>last_recommended_at</code>. Use <code>order_how=asc</code> or <code>desc</code>. (<code>savings</code> and <code>savings_amount</code> accepted as deprecated aliases.) The <code>is_*</code> metadata booleans are filters, not sort fields: <code>order_by[is_idle]=desc</code> answers <code>400 invalid order_by value: is_idle</code>; sort by <code>category</code> instead.</p>
 </div>
 </div>
 <div class="sect3">
@@ -5292,7 +5292,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-11-29 02:21:46 +0100
+Last updated 2026-11-29 02:24:47 +0100
 </div>
 </div>
 </body>
