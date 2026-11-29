@@ -1,0 +1,33 @@
+meta {
+  name: Container list - bind a cluster alias literally
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/?filter[exact:cluster]=demolab&limit=10
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[exact:cluster]: demolab
+  limit: 10
+}
+
+docs {
+  `filter[exact:cluster]` binds the alias literally (#968): `demolab` matches a
+  cluster whose alias is exactly `demolab`, not `demolab-east`. Contrast
+  `filter[cluster]=demolab`, which is a substring and returns both. Use `exact`
+  when a short alias would otherwise widen the union.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isArray
+}

@@ -1,0 +1,35 @@
+meta {
+  name: Container list - exclude a cluster exactly
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/?filter[cluster]=prod&exclude[cluster]=prod-east&limit=10
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[cluster]: prod
+  exclude[cluster]: prod-east
+  limit: 10
+}
+
+docs {
+  `exclude[cluster]` removes a cluster whose alias matches the value **exactly**
+  and case-insensitively — never a substring (#973). `filter[cluster]=prod`
+  includes `prod-east` and `prod-west`; `exclude[cluster]=prod-east` removes
+  only the first, leaving `prod-west`. `exclude[cluster]=prod` removes neither,
+  because no alias is literally `prod`.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isArray
+}

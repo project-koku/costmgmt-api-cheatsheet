@@ -1,0 +1,32 @@
+meta {
+  name: Node detail - the bracket form
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/nodes/worker-0?filter[cluster]=11111111-2222-3333-4444-555555555555&term=medium
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[cluster]: 11111111-2222-3333-4444-555555555555
+  term: medium
+}
+
+docs {
+  `/nodes/{node}` reads the documented bracket spelling, `filter[cluster]`, as
+  well as the flat `cluster_uuid` (#972). The value resolves the same way
+  everywhere: a UUID binds exactly, an alias is a case-insensitive substring of
+  the cluster alias, and the result must be **one** readable cluster — an alias
+  matching several answers `400` (see the sibling request).
+
+  With this placeholder UUID nothing matches, so expect `404 node not found`.
+  Substitute a cluster you may read, and a node name on it, to see `200`.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
