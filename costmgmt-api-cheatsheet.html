@@ -917,8 +917,9 @@ exclude that matches nothing subtracts nothing.</p>
 <p>This is one rule on <strong>every</strong> cluster surface — list, aggregate, single-object
 and history: container, namespace, node, PVC, snapshot, snapshot summary,
 quota, cluster quota, machine-set, VM, GPU MIG, GPU time-slicing, fleet
-heatmap, savings summary (grouped by idle state or tag), <code>/history</code>,
-<code>/quality/*</code>, and the ten routes that used to be the exception:</p>
+heatmap, savings summary (grouped by idle state or tag), HCP fleet-capacity
+(list) and its per-cluster history, <code>/history</code>, <code>/quality/*</code>, and the ten
+routes that used to be the exception:</p>
 </div>
 <div class="paragraph">
 <p><code>/nodes/{node}</code>, <code>/gpu/timeslicing/{node}</code>, <code>/node/{id}/hourly-utilization</code>,
@@ -943,6 +944,17 @@ same family: it composes with <code>filter[exact:cluster]</code>, is subtracted 
 clusters). Swapping the include for <code>exclude[cluster]=prod-east</code> names no
 cluster and answers <code>400 cluster_uuid, vm_name, and namespace are required</code>.
 Tracked as #977.</p>
+</div>
+<div class="paragraph">
+<p>The two HCP fleet-capacity routes follow the same rule (#965). The list
+(<code>/hcp/fleet-capacity</code>) is set-shaped: one row per cluster, so an alias returns
+the union of every match. <code>/hcp/fleet-capacity/history</code> is one of the
+one-cluster surfaces above — an alias matching several clusters is the <code>400</code>
+with the match count. Before #965 both read three spellings and compared the
+value byte-for-byte with the grant: an alias was <code>400 invalid cluster_uuid</code>,
+<code>filter[exact:cluster]</code> and <code>exclude[cluster]</code> were ignored, and a valid but
+non-canonical UUID (uppercase, braced, <code>urn:uuid:</code>) matched nothing and
+answered an empty <code>200</code>.</p>
 </div>
 </div>
 <div class="sect2">
@@ -1685,18 +1697,30 @@ optional MCE reference gauges. Two endpoints:</p>
 <div class="listingblock">
 <div class="content">
 <pre>GET /api/cost-management/v1/recommendations/openshift/hcp/fleet-capacity
+GET /api/cost-management/v1/recommendations/openshift/hcp/fleet-capacity?filter[cluster]=prod
+GET /api/cost-management/v1/recommendations/openshift/hcp/fleet-capacity?filter[exact:cluster]=prod-east&amp;exclude[cluster]=prod-west
 GET /api/cost-management/v1/recommendations/openshift/hcp/fleet-capacity?filter[cluster_uuid]=CLUSTER_UUID
 GET /api/cost-management/v1/recommendations/openshift/hcp/fleet-capacity/history?filter[cluster_uuid]=CLUSTER_UUID&amp;limit=20&amp;offset=0</pre>
 </div>
 </div>
 <div class="paragraph">
 <p>Without a cluster filter the latest endpoint returns exactly one row per
-management cluster authorized for the caller (the discovery surface);
-<code>filter[cluster_uuid]</code> narrows to that cluster. <code>filter[cluster]</code> and the
-bare <code>cluster_uuid</code> query param resolve identically. History is a
-per-cluster trend: the single-cluster filter is required (missing filter
-is HTTP 400), rows are newest-first, and <code>limit</code>/<code>offset</code> paginate with
-<code>meta.count</code> as the total.</p>
+management cluster authorized for the caller (the discovery surface). The
+cluster filter takes the shared three modes: a UUID binds one cluster, an
+alias returns the <strong>union</strong> of every matching cluster (one row each),
+<code>filter[exact:cluster]</code> binds the whole alias, <code>exclude[cluster]</code> subtracts,
+repeats union, and a value both kept and dropped is the shared <code>400</code>. The flat
+<code>cluster</code> / <code>cluster_uuid</code> parameters and the bracket
+<code>filter[cluster]</code> / <code>filter[cluster_uuid]</code> spellings all resolve identically.</p>
+</div>
+<div class="paragraph">
+<p>History is a per-cluster trend: naming one cluster is required (missing filter
+is HTTP 400) and the value must resolve to <strong>exactly one</strong> readable cluster —
+an alias matching several is the shared <code>400</code> with the match count, applied
+after <code>exclude[cluster]</code> subtraction. Rows are newest-first, and
+<code>limit</code>/<code>offset</code> paginate with <code>meta.count</code> as the total. A cluster you may not
+read, or one that does not exist, is non-disclosing: HTTP 200 with an empty
+page.</p>
 </div>
 <div class="paragraph">
 <p>Each row carries the five scenarios (<code>request</code>, <code>low_qps</code>, <code>average_qps</code>,
@@ -5352,7 +5376,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-11-29 09:15:35 +0100
+Last updated 2026-11-29 11:14:47 +0100
 </div>
 </div>
 </body>

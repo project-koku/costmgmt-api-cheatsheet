@@ -459,8 +459,9 @@ returns every node under `prod-east`, `prod-central`, ... and none under
 This is one rule on **every** cluster surface — list, aggregate, single-object
 and history: container, namespace, node, PVC, snapshot, snapshot summary,
 quota, cluster quota, machine-set, VM, GPU MIG, GPU time-slicing, fleet
-heatmap, savings summary (grouped by idle state or tag), `/history`,
-`/quality/*`, and the ten routes that used to be the exception:
+heatmap, savings summary (grouped by idle state or tag), HCP fleet-capacity
+(list) and its per-cluster history, `/history`, `/quality/*`, and the ten
+routes that used to be the exception:
 
 `/nodes/{node}`, `/gpu/timeslicing/{node}`, `/node/{id}/hourly-utilization`,
 `/vm/hourly-activity`, `/vms/{vm_name}/history`, `/gpu/timeslicing/history`,
@@ -481,6 +482,16 @@ answers `200` for `prod-east` (and `400` if that alias matches several
 clusters). Swapping the include for `exclude[cluster]=prod-east` names no
 cluster and answers `400 cluster_uuid, vm_name, and namespace are required`.
 Tracked as #977.
+
+The two HCP fleet-capacity routes follow the same rule (#965). The list
+(`/hcp/fleet-capacity`) is set-shaped: one row per cluster, so an alias returns
+the union of every match. `/hcp/fleet-capacity/history` is one of the
+one-cluster surfaces above — an alias matching several clusters is the `400`
+with the match count. Before #965 both read three spellings and compared the
+value byte-for-byte with the grant: an alias was `400 invalid cluster_uuid`,
+`filter[exact:cluster]` and `exclude[cluster]` were ignored, and a valid but
+non-canonical UUID (uppercase, braced, `urn:uuid:`) matched nothing and
+answered an empty `200`.
 
 [[unsupported-query-keys]]
 === Unsupported query keys answer `400`, not an empty page
@@ -989,17 +1000,28 @@ optional MCE reference gauges. Two endpoints:
 
 ----
 GET /api/cost-management/v1/recommendations/openshift/hcp/fleet-capacity
+GET /api/cost-management/v1/recommendations/openshift/hcp/fleet-capacity?filter[cluster]=prod
+GET /api/cost-management/v1/recommendations/openshift/hcp/fleet-capacity?filter[exact:cluster]=prod-east&exclude[cluster]=prod-west
 GET /api/cost-management/v1/recommendations/openshift/hcp/fleet-capacity?filter[cluster_uuid]=CLUSTER_UUID
 GET /api/cost-management/v1/recommendations/openshift/hcp/fleet-capacity/history?filter[cluster_uuid]=CLUSTER_UUID&limit=20&offset=0
 ----
 
 Without a cluster filter the latest endpoint returns exactly one row per
-management cluster authorized for the caller (the discovery surface);
-`filter[cluster_uuid]` narrows to that cluster. `filter[cluster]` and the
-bare `cluster_uuid` query param resolve identically. History is a
-per-cluster trend: the single-cluster filter is required (missing filter
-is HTTP 400), rows are newest-first, and `limit`/`offset` paginate with
-`meta.count` as the total.
+management cluster authorized for the caller (the discovery surface). The
+cluster filter takes the shared three modes: a UUID binds one cluster, an
+alias returns the **union** of every matching cluster (one row each),
+`filter[exact:cluster]` binds the whole alias, `exclude[cluster]` subtracts,
+repeats union, and a value both kept and dropped is the shared `400`. The flat
+`cluster` / `cluster_uuid` parameters and the bracket
+`filter[cluster]` / `filter[cluster_uuid]` spellings all resolve identically.
+
+History is a per-cluster trend: naming one cluster is required (missing filter
+is HTTP 400) and the value must resolve to **exactly one** readable cluster —
+an alias matching several is the shared `400` with the match count, applied
+after `exclude[cluster]` subtraction. Rows are newest-first, and
+`limit`/`offset` paginate with `meta.count` as the total. A cluster you may not
+read, or one that does not exist, is non-disclosing: HTTP 200 with an empty
+page.
 
 Each row carries the five scenarios (`request`, `low_qps`, `average_qps`,
 `medium_qps`, `high_qps`) with serve-time headroom: `null` when occupancy,

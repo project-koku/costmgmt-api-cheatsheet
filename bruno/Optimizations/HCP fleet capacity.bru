@@ -15,9 +15,13 @@ docs {
 
   Returns the latest native published-sizing snapshot per management
   cluster authorized for the caller. Without a cluster filter: exactly one
-  row per cluster (the card-list discovery surface). Narrow to one
-  cluster with filter[cluster_uuid] (filter[cluster] and the bare
-  cluster_uuid query param resolve identically).
+  row per cluster (the card-list discovery surface). The cluster filter
+  takes the shared three modes (ros-ocp-backend #965): a UUID binds one
+  cluster, an alias returns the UNION of every match (one row each),
+  filter[exact:cluster] binds the whole alias, exclude[cluster] subtracts,
+  repeats union, and a value both kept and dropped is the shared HTTP 400.
+  The flat cluster / cluster_uuid params and the bracket filter[cluster] /
+  filter[cluster_uuid] spellings resolve identically.
 
   Each row carries the five scenarios (request, low_qps, average_qps,
   medium_qps, high_qps) with serve-time headroom: null when occupancy,
