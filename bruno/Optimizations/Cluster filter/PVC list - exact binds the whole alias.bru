@@ -1,0 +1,37 @@
+meta {
+  name: PVC list - exact binds the whole alias
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/pvcs?filter[exact:cluster]=demolab&limit=10
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[exact:cluster]: demolab
+  limit: 10
+}
+
+docs {
+  On the PVC list `filter[exact:cluster]` is the same whole-alias,
+  case-insensitive literal the container list has always honoured (#970):
+  `demolab` returns the cluster aliased exactly `demolab` (in any case), never
+  `demolab-east`. A partial value such as `demo` matches nothing here, while
+  `filter[cluster]=demo` would union every matching cluster.
+
+  Before #970 this surface read only the first plain `filter[cluster]` value, so
+  this request answered 200 with every PVC in the org.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isArray
+}

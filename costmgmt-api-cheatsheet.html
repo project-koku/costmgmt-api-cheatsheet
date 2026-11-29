@@ -870,19 +870,61 @@ empty outcome (<code>404 node not found</code> on node detail, an empty <code>20
 series), and a resolver failure is <code>503</code>.</p>
 </div>
 <div class="paragraph">
-<p><code>filter[exact:cluster]</code> binds the alias literally, <code>exclude[cluster]</code> removes a
-cluster whose alias matches the value exactly and case-insensitively (no
-substring: <code>exclude[cluster]=prod</code> never removes <code>prod-east</code>), and a repeated
-<code>filter[cluster]</code> is OR&#8217;d — on the container and namespace lists and on
-<code>/history</code> and <code>/quality/*</code>.</p>
+<p><code>filter[exact:cluster]</code>, <code>exclude[cluster]</code> and repeated values are the other
+two modes of the same filter, and they compose:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>filter[exact:cluster]</code> matches the <strong>whole alias</strong>, case-insensitively —
+never a substring. <code>filter[exact:cluster]=prod</code> matches a cluster aliased
+<code>prod</code>, never <code>prod-east</code>.</p>
+</li>
+<li>
+<p><code>exclude[cluster]</code> removes a cluster by UUID or whole alias on the same
+literal rule, then composes with an include. An exclude never removes a
+cluster the include did not match.</p>
+</li>
+<li>
+<p>A repeated value in any mode is OR&#8217;d: two <code>filter[cluster]</code> values return the
+union of both, two <code>exclude[cluster]</code> values remove both.</p>
+</li>
+<li>
+<p>The same value both kept and dropped (ignoring case) is a <code>400</code> on every
+surface — a page minus itself is indistinguishable from a filter bug.</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
-<p>The raw readers read the plain single-value form only, and differ in what an
-absent plain form does: <code>/nodes</code>, <code>/pvcs</code>, <code>/snapshots</code>, <code>/snapshots/summary</code>,
-<code>/quota</code> and <code>/cluster-quota</code> answer as though unfiltered, while
-<code>/gpu/timeslicing/history</code> and <code>/vms/{vm}/history</code> answer <code>400 cluster_uuid is
-required</code>. A repeated value keeps the first on all eight. Send exactly one
-plain value there — never <code>exact</code>/<code>exclude</code>.</p>
+<p>An include that matches no readable cluster is the route&#8217;s empty outcome; an
+exclude that matches nothing subtracts nothing.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>GET /api/cost-management/v1/recommendations/openshift/nodes?filter[cluster]=prod&amp;exclude[cluster]=prod-west</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>returns every node under <code>prod-east</code>, <code>prod-central</code>, &#8230;&#8203; and none under
+<code>prod-west</code>, each row carrying its own <code>cluster_uuid</code>.</p>
+</div>
+<div class="paragraph">
+<p>This is one rule on <strong>every</strong> cluster list and aggregate surface: container,
+namespace, node, PVC, snapshot, snapshot summary, quota, cluster quota,
+machine-set, VM, GPU MIG, GPU time-slicing, fleet heatmap, savings summary
+(grouped by idle state or tag), <code>/history</code> and <code>/quality/*</code>.</p>
+</div>
+<div class="paragraph">
+<p>The single-object and per-cluster history routes are the exception for now:
+<code>/nodes/{node}</code>, <code>/gpu/timeslicing/{node}</code>, <code>/node/{id}/hourly-utilization</code>,
+<code>/vm/detail</code>, <code>/vm/hourly-activity</code>, <code>/vms/{vm_name}/history</code>, <code>/pvcs/detail</code>,
+<code>/quota/detail</code>, <code>/cluster-quota/detail</code> and <code>/gpu/timeslicing/history</code> read one
+plain value (flat <code>cluster_uuid</code>/<code>cluster</code>, then the first <code>filter[cluster]</code>)
+and ignore <code>exact</code>, <code>exclude</code> and repeats. Where a cluster is mandatory there,
+an <code>exact</code>-only or <code>exclude</code>-only request answers <code>400</code> naming the missing
+<code>cluster_uuid</code>; on <code>/nodes/{node}</code> and <code>/gpu/timeslicing/{node}</code> it falls
+through to the unfiltered lookup across every granted cluster. Tracked as
+#977.</p>
 </div>
 </div>
 <div class="sect2">
@@ -5292,7 +5334,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-11-29 02:24:47 +0100
+Last updated 2026-11-29 03:24:27 +0100
 </div>
 </div>
 </body>

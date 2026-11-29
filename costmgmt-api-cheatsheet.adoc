@@ -427,18 +427,45 @@ On those routes an alias resolving to no readable cluster keeps the route's own
 empty outcome (`404 node not found` on node detail, an empty `200` on the hourly
 series), and a resolver failure is `503`.
 
-`filter[exact:cluster]` binds the alias literally, `exclude[cluster]` removes a
-cluster whose alias matches the value exactly and case-insensitively (no
-substring: `exclude[cluster]=prod` never removes `prod-east`), and a repeated
-`filter[cluster]` is OR'd — on the container and namespace lists and on
-`/history` and `/quality/*`.
+`filter[exact:cluster]`, `exclude[cluster]` and repeated values are the other
+two modes of the same filter, and they compose:
 
-The raw readers read the plain single-value form only, and differ in what an
-absent plain form does: `/nodes`, `/pvcs`, `/snapshots`, `/snapshots/summary`,
-`/quota` and `/cluster-quota` answer as though unfiltered, while
-`/gpu/timeslicing/history` and `/vms/{vm}/history` answer `400 cluster_uuid is
-required`. A repeated value keeps the first on all eight. Send exactly one
-plain value there — never `exact`/`exclude`.
+* `filter[exact:cluster]` matches the **whole alias**, case-insensitively —
+  never a substring. `filter[exact:cluster]=prod` matches a cluster aliased
+  `prod`, never `prod-east`.
+* `exclude[cluster]` removes a cluster by UUID or whole alias on the same
+  literal rule, then composes with an include. An exclude never removes a
+  cluster the include did not match.
+* A repeated value in any mode is OR'd: two `filter[cluster]` values return the
+  union of both, two `exclude[cluster]` values remove both.
+* The same value both kept and dropped (ignoring case) is a `400` on every
+  surface — a page minus itself is indistinguishable from a filter bug.
+
+An include that matches no readable cluster is the route's empty outcome; an
+exclude that matches nothing subtracts nothing.
+
+----
+GET /api/cost-management/v1/recommendations/openshift/nodes?filter[cluster]=prod&exclude[cluster]=prod-west
+----
+
+returns every node under `prod-east`, `prod-central`, ... and none under
+`prod-west`, each row carrying its own `cluster_uuid`.
+
+This is one rule on **every** cluster list and aggregate surface: container,
+namespace, node, PVC, snapshot, snapshot summary, quota, cluster quota,
+machine-set, VM, GPU MIG, GPU time-slicing, fleet heatmap, savings summary
+(grouped by idle state or tag), `/history` and `/quality/*`.
+
+The single-object and per-cluster history routes are the exception for now:
+`/nodes/{node}`, `/gpu/timeslicing/{node}`, `/node/{id}/hourly-utilization`,
+`/vm/detail`, `/vm/hourly-activity`, `/vms/{vm_name}/history`, `/pvcs/detail`,
+`/quota/detail`, `/cluster-quota/detail` and `/gpu/timeslicing/history` read one
+plain value (flat `cluster_uuid`/`cluster`, then the first `filter[cluster]`)
+and ignore `exact`, `exclude` and repeats. Where a cluster is mandatory there,
+an `exact`-only or `exclude`-only request answers `400` naming the missing
+`cluster_uuid`; on `/nodes/{node}` and `/gpu/timeslicing/{node}` it falls
+through to the unfiltered lookup across every granted cluster. Tracked as
+#977.
 
 [[unsupported-query-keys]]
 === Unsupported query keys answer `400`, not an empty page

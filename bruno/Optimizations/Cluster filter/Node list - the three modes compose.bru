@@ -1,0 +1,42 @@
+meta {
+  name: Node list - the three modes compose
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/nodes?filter[cluster]=prod&exclude[cluster]=prod-east&limit=10
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[cluster]: prod
+  exclude[cluster]: prod-east
+  limit: 10
+}
+
+docs {
+  #970: `filter[cluster]` (case-insensitive substring union), `filter[exact:cluster]`
+  (whole alias) and `exclude[cluster]` (whole alias) are three modes of one
+  filter, and they compose — on every cluster list and aggregate surface, not
+  just the container list.
+
+  `filter[cluster]=prod` selects every alias containing `prod`; the exclude then
+  removes the cluster aliased exactly `prod-east` and keeps `prod-west`. An
+  exclude never removes a cluster the include did not match, and the whole
+  result stays inside the caller's RBAC grant.
+
+  Before #970 the node list read only the first plain value, so an
+  `exact`-only or `exclude`-only request answered the unfiltered page.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isArray
+}

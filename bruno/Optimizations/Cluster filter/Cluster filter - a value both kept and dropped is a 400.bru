@@ -1,0 +1,35 @@
+meta {
+  name: Cluster filter - a value both kept and dropped is a 400
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/nodes?filter[cluster]=prod&exclude[cluster]=PROD
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[cluster]: prod
+  exclude[cluster]: PROD
+}
+
+docs {
+  The one input the three modes refuse: the same value both kept and dropped.
+  The comparison ignores case (as every cluster alias comparison does), so
+  `exclude[cluster]=PROD` collides with `filter[cluster]=prod` and answers the
+  shared `400` — a 200 minus itself is indistinguishable from a filter bug.
+
+  This is the same refusal the container list has always answered; #970 made the
+  other eleven list and aggregate surfaces agree.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 400
+}

@@ -1,0 +1,35 @@
+meta {
+  name: Snapshot list - a repeated value unions
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/snapshots?filter[cluster]=demolab&filter[cluster]=demo-staging&limit=10
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[cluster]: demolab
+  filter[cluster]: demo-staging
+  limit: 10
+}
+
+docs {
+  #970: a repeated value in any cluster mode is OR'd. Two `filter[cluster]`
+  values return the union of both; two `filter[exclude]` values remove both.
+  Before this, every list outside the container/namespace pair kept the first
+  value and silently dropped the rest — an explicit union read as "only the
+  first cluster has snapshots".
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isArray
+}
