@@ -838,16 +838,17 @@ may read returns an empty <code>data</code> array, not <code>403</code>.</p>
 </ul>
 </div>
 <div class="paragraph">
-<p>This holds for list, aggregate and row-carrying history endpoints
-(<code>/history</code>, <code>/quality/*</code>, <code>/snapshots/summary</code>, GPU time-slicing history,
-<code>/vms/{vm}/history</code>).</p>
+<p>This holds for list, aggregate, single-object and history endpoints —
+including <code>/history</code>, <code>/quality/*</code>, <code>/snapshots/summary</code>, GPU time-slicing
+history and <code>/vms/{vm}/history</code>.</p>
 </div>
 <div class="paragraph">
 <p>Some responses can hold only <strong>one</strong> cluster: a single object (node detail,
-<code>/vm/detail</code>, <code>/pvcs/detail</code>, <code>/quota/detail</code>, <code>/cluster-quota/detail</code>) or one
-series whose rows carry no cluster column
-(<code>/node/{node}/hourly-utilization</code>). Node names repeat across clusters, so an
-alias matching several clusters there has no truthful answer and is refused:</p>
+GPU time-slicing detail, <code>/vm/detail</code>, <code>/pvcs/detail</code>, <code>/quota/detail</code>,
+<code>/cluster-quota/detail</code>) or one series whose rows carry no cluster column
+(<code>/node/{node}/hourly-utilization</code>, <code>/vm/hourly-activity</code>). Node and VM names
+repeat across clusters, so an alias matching several clusters there has no
+truthful answer and is refused:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -865,9 +866,13 @@ alias matching several clusters there has no truthful answer and is refused:</p>
 </div>
 </div>
 <div class="paragraph">
-<p>On those routes an alias resolving to no readable cluster keeps the route&#8217;s own
-empty outcome (<code>404 node not found</code> on node detail, an empty <code>200</code> on the hourly
-series), and a resolver failure is <code>503</code>.</p>
+<p>The one-cluster rule is applied <strong>after</strong> <code>exclude[cluster]</code> subtraction: a
+two-cluster alias narrowed by an exclude naming one of them is a one-cluster
+request. An alias resolving to no readable cluster keeps the route&#8217;s own empty
+outcome — <code>404 node not found</code> on the two node routes, an empty <code>200</code> on the
+hourly series and the history pages, each detail route&#8217;s own <code>404</code> — never a
+<code>400</code>, so the route does not disclose whether the cluster exists. A resolver
+failure is <code>503</code>.</p>
 </div>
 <div class="paragraph">
 <p><code>filter[exact:cluster]</code>, <code>exclude[cluster]</code> and repeated values are the other
@@ -909,22 +914,35 @@ exclude that matches nothing subtracts nothing.</p>
 <code>prod-west</code>, each row carrying its own <code>cluster_uuid</code>.</p>
 </div>
 <div class="paragraph">
-<p>This is one rule on <strong>every</strong> cluster list and aggregate surface: container,
-namespace, node, PVC, snapshot, snapshot summary, quota, cluster quota,
-machine-set, VM, GPU MIG, GPU time-slicing, fleet heatmap, savings summary
-(grouped by idle state or tag), <code>/history</code> and <code>/quality/*</code>.</p>
+<p>This is one rule on <strong>every</strong> cluster surface — list, aggregate, single-object
+and history: container, namespace, node, PVC, snapshot, snapshot summary,
+quota, cluster quota, machine-set, VM, GPU MIG, GPU time-slicing, fleet
+heatmap, savings summary (grouped by idle state or tag), <code>/history</code>,
+<code>/quality/*</code>, and the ten routes that used to be the exception:</p>
 </div>
 <div class="paragraph">
-<p>The single-object and per-cluster history routes are the exception for now:
-<code>/nodes/{node}</code>, <code>/gpu/timeslicing/{node}</code>, <code>/node/{id}/hourly-utilization</code>,
-<code>/vm/detail</code>, <code>/vm/hourly-activity</code>, <code>/vms/{vm_name}/history</code>, <code>/pvcs/detail</code>,
-<code>/quota/detail</code>, <code>/cluster-quota/detail</code> and <code>/gpu/timeslicing/history</code> read one
-plain value (flat <code>cluster_uuid</code>/<code>cluster</code>, then the first <code>filter[cluster]</code>)
-and ignore <code>exact</code>, <code>exclude</code> and repeats. Where a cluster is mandatory there,
-an <code>exact</code>-only or <code>exclude</code>-only request answers <code>400</code> naming the missing
-<code>cluster_uuid</code>; on <code>/nodes/{node}</code> and <code>/gpu/timeslicing/{node}</code> it falls
-through to the unfiltered lookup across every granted cluster. Tracked as
-#977.</p>
+<p><code>/nodes/{node}</code>, <code>/gpu/timeslicing/{node}</code>, <code>/node/{id}/hourly-utilization</code>,
+<code>/vm/hourly-activity</code>, <code>/vms/{vm_name}/history</code>, <code>/gpu/timeslicing/history</code>,
+<code>/pvcs/detail</code>, <code>/quota/detail</code>, <code>/cluster-quota/detail</code> and <code>/vm/detail</code>.</p>
+</div>
+<div class="paragraph">
+<p>On those ten, the object coordinate itself — flat <code>cluster_uuid</code> / <code>cluster</code>, or
+the bracket <code>filter[cluster_uuid]</code> / <code>filter[cluster]</code> — is an include in the
+same family: it composes with <code>filter[exact:cluster]</code>, is subtracted by
+<code>exclude[cluster]</code>, and a value kept and dropped is the same <code>400</code>. An
+<code>exact</code>-only value therefore names a cluster where one is mandatory, while
+<code>exclude[cluster]</code> alone does not:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>GET /api/cost-management/v1/recommendations/openshift/vm/detail?filter[exact:cluster]=prod-east&amp;vm_name=my-vm&amp;namespace=payments</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>answers <code>200</code> for <code>prod-east</code> (and <code>400</code> if that alias matches several
+clusters). Swapping the include for <code>exclude[cluster]=prod-east</code> names no
+cluster and answers <code>400 cluster_uuid, vm_name, and namespace are required</code>.
+Tracked as #977.</p>
 </div>
 </div>
 <div class="sect2">
@@ -5334,7 +5352,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-11-29 03:24:27 +0100
+Last updated 2026-11-29 09:15:35 +0100
 </div>
 </div>
 </body>

@@ -1,0 +1,36 @@
+meta {
+  name: GPU time-slicing detail - exact narrows the live fallback
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/gpu/timeslicing/worker-0?filter[exact:cluster]=prod-east
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[exact:cluster]: prod-east
+  term: medium
+}
+
+docs {
+  `/gpu/timeslicing/{node}` renders one node, so it keeps the one-cluster rule:
+  an alias resolving to several readable clusters answers `400` with the match
+  count, and exclude subtraction is applied first.
+
+  When no persisted row matches, the route recomputes from live GPU digests —
+  and since #977 that fallback receives the **narrowed** set, not the whole
+  RBAC grant. A request naming `prod-east` can no longer collect another
+  granted cluster's node that happens to share the name. A request resolving to
+  nothing you may read answers `404 node not found`.
+
+  Contrast with a list surface, where the same alias returns the union of every
+  matching cluster.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

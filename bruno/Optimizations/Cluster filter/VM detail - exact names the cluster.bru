@@ -1,0 +1,39 @@
+meta {
+  name: VM detail - exact names the cluster
+  type: http
+  seq: 10
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/vm/detail?filter[exact:cluster]=prod-east&vm_name=my-vm&namespace=payments
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[exact:cluster]: prod-east
+  vm_name: my-vm
+  namespace: payments
+}
+
+docs {
+  `/vm/detail` needs a cluster. Flat `cluster_uuid` / `cluster` and the bracket
+  `filter[cluster_uuid]` / `filter[cluster]` are the object coordinate; since
+  #977 `filter[exact:cluster]` names that coordinate too, binding the **whole**
+  alias case-insensitively (never a substring). So an `exact`-only request is
+  a valid detail request, not a `400` naming a missing `cluster_uuid`.
+
+  `exclude[cluster]` alone does not satisfy the requirement — it subtracts, it
+  does not name. Swapping the include for
+  `exclude[cluster]=prod-east` answers
+  `400 cluster_uuid, vm_name, and namespace are required`.
+
+  A value both kept and dropped is the shared `400`; a request resolving to no
+  readable cluster is this route's own `404`, not a `400`, so the answer does
+  not disclose whether the cluster exists.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

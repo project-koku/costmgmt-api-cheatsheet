@@ -1,0 +1,39 @@
+meta {
+  name: Node hourly - exclude subtracts the identity
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/node/worker-0/hourly-utilization?cluster_uuid=11111111-2222-3333-4444-555555555555&exclude[cluster]=prod-west
+  body: none
+  auth: inherit
+}
+
+params:query {
+  cluster_uuid: 11111111-2222-3333-4444-555555555555
+  exclude[cluster]: prod-west
+}
+
+docs {
+  On the ten single-object and per-cluster history routes (#977), the object
+  coordinate and the include/exclude families compose in one scope:
+
+  * `cluster_uuid` / `cluster` / `filter[cluster_uuid]` / `filter[cluster]` is
+    the coordinate, resolved like an include.
+  * `exclude[cluster]` subtracts from it, on the same whole-alias,
+    case-insensitive rule.
+  * The same value kept and dropped (ignoring case, across spellings) is the
+    shared `400`, not an empty `200`.
+
+  Here the coordinate is one UUID and the exclude names a different alias, so
+  the UUID survives. Naming the same cluster in another spelling — for example
+  `cluster_uuid=<uuid>&exclude[cluster]` with the alias that UUID resolves to —
+  empties the scope and answers `200` with `count: 0` (the hourly series'
+  truthful empty outcome), not a `404` and not a `400`.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
