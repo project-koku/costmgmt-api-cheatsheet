@@ -1,0 +1,20 @@
+meta {
+  name: VM recommendations - sort by cluster alias
+  type: http
+  seq: 246
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/vm?limit=20&offset=0&order_by=cluster_alias&order_how=asc
+  body: none
+  auth: inherit
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

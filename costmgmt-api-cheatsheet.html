@@ -3550,6 +3550,9 @@ GET /api/cost-management/v1/recommendations/openshift/vm?limit=20&amp;after=&lt;
 <p>Each list row includes <code>metadata.engine</code> matching the filter (one row per VM per engine when unfiltered).</p>
 </div>
 <div class="paragraph">
+<p>Each list and detail row carries both cluster keys: <code>cluster_uuid</code> is the stable, unambiguous filter value (<code>filter[cluster]</code> accepts it), and <code>cluster_alias</code> is the display label — the ingested farm alias, or the raw UUID string when the cluster has none.</p>
+</div>
+<div class="paragraph">
 <p>Pagination: <code>limit</code> (1–100, default 10), <code>offset</code> (default 0), or keyset via <code>after</code> from <code>meta.next_cursor</code> (ignores <code>offset</code> when set).</p>
 </div>
 <div class="paragraph">
@@ -3619,7 +3622,7 @@ GET /api/cost-management/v1/recommendations/openshift/vm?limit=20&amp;after=&lt;
 <p>Placement metadata (no list filters yet): <code>metadata.is_redundant_placement</code> (code <strong>60</strong>), <code>metadata.has_shared_storage</code> (code <strong>62</strong>), <code>metadata.numa_oversized</code> (code <strong>63</strong>). Code <strong>61</strong> is uneven node distribution (notification only).</p>
 </div>
 <div class="paragraph">
-<p><code>order_by</code> (default <code>vm_name</code>): <code>vm_name</code>, <code>namespace</code>, <code>current_vcpu</code>, <code>current_memory_gib</code>, <code>guest_os</code>, <code>recommended_vcpu</code>, <code>recommended_memory_gib</code>, <code>category</code>, <code>confidence</code>, <code>estimated_monthly_savings</code>, <code>last_recommended_at</code>. Use <code>order_how=asc</code> or <code>desc</code>. (<code>savings</code> and <code>savings_amount</code> accepted as deprecated aliases.) The <code>is_*</code> metadata booleans are filters, not sort fields: <code>order_by[is_idle]=desc</code> answers <code>400 invalid order_by value: is_idle</code>; sort by <code>category</code> instead.</p>
+<p><code>order_by</code> (default <code>vm_name</code>): <code>vm_name</code>, <code>namespace</code>, <code>cluster_alias</code>, <code>current_vcpu</code>, <code>current_memory_gib</code>, <code>guest_os</code>, <code>recommended_vcpu</code>, <code>recommended_memory_gib</code>, <code>category</code>, <code>confidence</code>, <code>estimated_monthly_savings</code>, <code>last_recommended_at</code>. Use <code>order_how=asc</code> or <code>desc</code>. (<code>savings</code> and <code>savings_amount</code> accepted as deprecated aliases.) <code>cluster_alias</code> sorts on the same label the row returns — the ingested farm alias, falling back to the raw <code>cluster_uuid</code> string when no alias exists — so a keyset page boundary never separates what the column shows. The <code>is_*</code> metadata booleans are filters, not sort fields: <code>order_by[is_idle]=desc</code> answers <code>400 invalid order_by value: is_idle</code>; sort by <code>category</code> instead.</p>
 </div>
 </div>
 <div class="sect3">
@@ -3645,6 +3648,7 @@ GET /api/cost-management/v1/recommendations/openshift/vm/detail?cluster_uuid=UUI
   "vm_name": "my-vm",
   "namespace": "my-namespace",
   "cluster_uuid": "550e8400-e29b-41d4-a716-446655440000",
+  "cluster_alias": "prod-east",
   "guest_os": "linux",
   "current": {
     "vcpu": 4,
@@ -3773,6 +3777,12 @@ GET /api/cost-management/v1/recommendations/openshift/vms/{vm_name}/history?clus
 </div>
 <div class="paragraph">
 <p>Prefer <code>Accept: text/csv</code> for explicit content negotiation. Response <code>Content-Type</code> is <code>text/csv</code>.</p>
+</div>
+<div class="paragraph">
+<p>The VM <strong>list</strong> export ends with an extra <code>cluster_alias</code> column, appended after
+<code>last_recommended_at</code> so consumers that read the established columns by position
+are unaffected. <code>cluster_uuid</code> stays in place and remains the filter value.
+The per-VM <strong>history</strong> export is unchanged.</p>
 </div>
 </div>
 <div class="sect3">
@@ -5376,7 +5386,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-11-29 11:14:47 +0100
+Last updated 2026-12-01 23:49:36 +0100
 </div>
 </div>
 </body>
