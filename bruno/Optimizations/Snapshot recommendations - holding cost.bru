@@ -26,6 +26,9 @@ docs {
 
   Formula: restore_size_gib × cost_per_gib_month (default $0.05/GiB until billing-accurate rates ship).
   Persisted as estimated_cost_cents (BIGINT) in snapshot_recommendation_sets.
+
+  Each row carries both cluster keys: cluster_uuid (filter value) and cluster_alias
+  (display label: ingested farm alias, or the raw UUID when the cluster has none).
 }
 
 settings {
@@ -40,6 +43,13 @@ assert {
 }
 
 tests {
+  test("rows carry cluster_uuid and cluster_alias", function() {
+    if (res.body.data && res.body.data.length > 0) {
+      expect(res.body.data[0]).to.have.property("cluster_uuid");
+      expect(res.body.data[0]).to.have.property("cluster_alias");
+    }
+  });
+
   test("estimated_monthly_cost has MoneyAmount shape when present", function() {
     if (res.body.data && res.body.data.length > 0) {
       var cost = res.body.data[0].estimated_monthly_cost;

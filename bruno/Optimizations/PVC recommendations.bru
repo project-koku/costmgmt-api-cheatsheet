@@ -25,6 +25,9 @@ docs {
   Also supported: filter[tag:<key>]=<value> (see "PVC recommendations - filter tag.bru") and format=csv (see "PVC recommendations - CSV export.bru").
   Sort: order_by (usage_ratio, estimated_monthly_savings, pvc_name, capacity_bytes) + order_how.
   Each row may include mounted_by (last observed mounting pod) and vm_name (KubeVirt VM when virt-launcher).
+  Each row carries both cluster keys: cluster_uuid (filter/drill-down value) and cluster_alias
+  (display label: ingested farm alias, or the raw UUID when the cluster has none).
+  group_by[cluster]=* rows use the same pair and are ordered by cluster_alias.
   Use PVC recommendations detail for all terms and historical_usage.
 }
 

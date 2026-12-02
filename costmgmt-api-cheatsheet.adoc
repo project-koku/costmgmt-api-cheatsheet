@@ -1557,7 +1557,7 @@ Available list filters:
 * `order_how` — `asc` or `desc` (default `desc`)
 * `limit` (1–100, default 20), `offset` (default 0)
 * `after` — keyset cursor from `meta.next_cursor` (ignores `offset` when set); see pagination docs
-* `format=csv` or `Accept: text/csv` — flattened CSV export (same filters as JSON list; includes `confidence_level` column)
+* `format=csv` or `Accept: text/csv` — flattened CSV export (same filters as JSON list; includes `confidence_level` column and ends with `cluster_alias`, appended last so positional consumers keep their column order)
 
 Example request:
 
@@ -1576,6 +1576,7 @@ Example list response snippet:
   "data": [
     {
       "cluster_uuid": "550e8400-e29b-41d4-a716-446655440001",
+      "cluster_alias": "prod-east",
       "namespace": "production",
       "persistentvolumeclaim": "old-logs",
       "mounted_by": "virt-launcher-old-logs-x9y8z",
@@ -1601,6 +1602,8 @@ Example list response snippet:
 ----
 
 `estimated_monthly_savings` uses structured `{value, units}` (not a flat USD float). Savings are computed for **oversized** (capacity reduction) and **orphaned** (full provisioned capacity reclaim) when `KOKU_MASU_URL` and `ROS_SAVINGS_ESTIMATES_ENABLED=true`. Code **25** is appended when cost data is unavailable.
+
+PVC list rows, detail terms and `group_by[cluster]` rows carry both cluster keys: `cluster_uuid` is the stable, unambiguous filter value (`filter[cluster]` accepts it), and `cluster_alias` is the display label — the ingested farm alias, or the raw UUID string when the cluster has none. The grouped-by-cluster view orders by the label it returns, so rows sharing an alias still page without gaps or repeats; `cluster_uuid` remains the drill-down value.
 
 PVC notification codes (catalog filter `filter[plugin]=pvc`):
 
@@ -1962,6 +1965,8 @@ Filters (`filter[...]`):
 
 NOTE: `filter[tag:key]` is not supported on snapshot endpoints.
 
+Snapshot list rows and `group_by[cluster]` rows carry both cluster keys: `cluster_uuid` is the stable filter value, and `cluster_alias` is the display label — the ingested farm alias, or the raw UUID string when the cluster has none. The grouped-by-cluster view orders by the label it returns.
+
 Example list response snippet:
 
 [source,json]
@@ -1971,6 +1976,7 @@ Example list response snippet:
   "data": [
     {
       "cluster_uuid": "550e8400-e29b-41d4-a716-446655440000",
+      "cluster_alias": "prod-east",
       "namespace": "production",
       "snapshot_name": "db-backup-2025-12-01",
       "source_pvc_name": "postgres-data",

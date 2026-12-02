@@ -1,0 +1,43 @@
+meta {
+  name: PVC recommendations group by cluster
+  type: http
+  seq: 72
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/pvcs?group_by[cluster]=*&limit=20&offset=0
+  body: none
+  auth: inherit
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+}
+
+docs {
+  Aggregate PVC recommendations per cluster.
+  Each row includes cluster_uuid, cluster_alias, count (PVC rows in cluster),
+  summed capacity_bytes and estimated_monthly_savings when present.
+  Rows are ordered by cluster_alias (the display label), falling back to the
+  UUID for a cluster with no ingested alias; cluster_uuid stays the drill-down
+  and filter value.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isArray
+}
+
+tests {
+  test("grouped rows carry both cluster keys", function() {
+    if (res.body.data && res.body.data.length > 0) {
+      expect(res.body.data[0]).to.have.property("cluster_uuid");
+      expect(res.body.data[0]).to.have.property("cluster_alias");
+    }
+  });
+}

@@ -2559,7 +2559,7 @@ GET /api/cost-management/v1/recommendations/openshift/settings/terms?recommendat
 <p><code>after</code> — keyset cursor from <code>meta.next_cursor</code> (ignores <code>offset</code> when set); see pagination docs</p>
 </li>
 <li>
-<p><code>format=csv</code> or <code>Accept: text/csv</code> — flattened CSV export (same filters as JSON list; includes <code>confidence_level</code> column)</p>
+<p><code>format=csv</code> or <code>Accept: text/csv</code> — flattened CSV export (same filters as JSON list; includes <code>confidence_level</code> column and ends with <code>cluster_alias</code>, appended last so positional consumers keep their column order)</p>
 </li>
 </ul>
 </div>
@@ -2582,6 +2582,7 @@ GET /api/cost-management/v1/recommendations/openshift/settings/terms?recommendat
   "data": [
     {
       "cluster_uuid": "550e8400-e29b-41d4-a716-446655440001",
+      "cluster_alias": "prod-east",
       "namespace": "production",
       "persistentvolumeclaim": "old-logs",
       "mounted_by": "virt-launcher-old-logs-x9y8z",
@@ -2608,6 +2609,9 @@ GET /api/cost-management/v1/recommendations/openshift/settings/terms?recommendat
 </div>
 <div class="paragraph">
 <p><code>estimated_monthly_savings</code> uses structured <code>{value, units}</code> (not a flat USD float). Savings are computed for <strong>oversized</strong> (capacity reduction) and <strong>orphaned</strong> (full provisioned capacity reclaim) when <code>KOKU_MASU_URL</code> and <code>ROS_SAVINGS_ESTIMATES_ENABLED=true</code>. Code <strong>25</strong> is appended when cost data is unavailable.</p>
+</div>
+<div class="paragraph">
+<p>PVC list rows, detail terms and <code>group_by[cluster]</code> rows carry both cluster keys: <code>cluster_uuid</code> is the stable, unambiguous filter value (<code>filter[cluster]</code> accepts it), and <code>cluster_alias</code> is the display label — the ingested farm alias, or the raw UUID string when the cluster has none. The grouped-by-cluster view orders by the label it returns, so rows sharing an alias still page without gaps or repeats; <code>cluster_uuid</code> remains the drill-down value.</p>
 </div>
 <div class="paragraph">
 <p>PVC notification codes (catalog filter <code>filter[plugin]=pvc</code>):</p>
@@ -3181,6 +3185,9 @@ GET /api/cost-management/v1/recommendations/openshift/snapshots?filter[cluster]=
 </table>
 </div>
 <div class="paragraph">
+<p>Snapshot list rows and <code>group_by[cluster]</code> rows carry both cluster keys: <code>cluster_uuid</code> is the stable filter value, and <code>cluster_alias</code> is the display label — the ingested farm alias, or the raw UUID string when the cluster has none. The grouped-by-cluster view orders by the label it returns.</p>
+</div>
+<div class="paragraph">
 <p>Example list response snippet:</p>
 </div>
 <div class="listingblock">
@@ -3190,6 +3197,7 @@ GET /api/cost-management/v1/recommendations/openshift/snapshots?filter[cluster]=
   "data": [
     {
       "cluster_uuid": "550e8400-e29b-41d4-a716-446655440000",
+      "cluster_alias": "prod-east",
       "namespace": "production",
       "snapshot_name": "db-backup-2025-12-01",
       "source_pvc_name": "postgres-data",
@@ -5386,7 +5394,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-01 23:49:36 +0100
+Last updated 2026-12-02 04:29:52 +0100
 </div>
 </div>
 </body>
