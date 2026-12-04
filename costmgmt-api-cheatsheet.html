@@ -2318,7 +2318,7 @@ GET /api/cost-management/v1/recommendations/openshift/gpu/timeslicing?format=csv
 </ul>
 </div>
 <div class="paragraph">
-<p><code>order_by</code> values: when persisted data exists — <code>node_name</code> (default), <code>cluster_uuid</code>, <code>gpu_model</code>, <code>recommended_replicas</code>, <code>confidence</code>, <code>total_node_savings</code>. On the compute-at-read fallback path, only <code>node_name</code>, <code>cluster_uuid</code>, and <code>gpu_model</code> are supported; <code>recommended_replicas</code>, <code>confidence</code>, and <code>total_node_savings</code> return HTTP 400 (post-aggregate fields that cannot be sorted at scale). Supports pagination (<code>limit</code>, <code>offset</code>) and <code>format=csv</code> (or <code>Accept: text/csv</code>). No <code>filter[project]</code> — node-level scope only.</p>
+<p><code>order_by</code> values: <code>node_name</code> (default), <code>cluster_uuid</code>, <code>gpu_model</code>, <code>recommended_replicas</code>, <code>confidence</code>, <code>estimated_monthly_savings</code> (aliases <code>total_node_savings</code>, <code>total_node_savings_usd</code>) — the same set on both paths. The persisted table orders them in SQL; the compute-at-read fallback orders the post-aggregate values in Go with the same NULLS LAST and <code>(cluster_uuid, node_name, gpu_model, term)</code> tie-break, so <code>after</code> cursors walk either path in the same order. Supports pagination (<code>limit</code>, <code>offset</code>, <code>after</code>) and <code>format=csv</code> (or <code>Accept: text/csv</code>). No <code>filter[project]</code> — node-level scope only.</p>
 </div>
 <div class="paragraph">
 <p><strong>Plugin gating:</strong> Same <code>gpu</code> plugin as MIG (<code>ROS_ENABLED_PLUGINS</code> / <code>ROS_DISABLED_PLUGINS</code>).</p>
@@ -5420,7 +5420,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-04 13:40:48 +0100
+Last updated 2026-12-04 19:57:56 +0100
 </div>
 </div>
 </body>
