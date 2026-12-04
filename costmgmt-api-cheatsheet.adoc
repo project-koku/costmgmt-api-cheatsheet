@@ -2129,12 +2129,12 @@ DELETE /api/cost-management/v1/recommendations/openshift/settings/hcp-correlatio
 | `freshness_h` | `ROS_HCP_FRESHNESS_HOURS` | 2 | Evidence freshness (h); must cover the window (`freshness_h >= window_h`) |
 | `expiry_h` | `ROS_HCP_EXPIRY_HOURS` | 24 | Advisory expiry (h); expired advisories never render as current |
 | `z_idle_req_per_day` | `ROS_HCP_ZOMBIE_IDLE_REQ_PER_DAY` | 100 | DEPRECATED zombie idle threshold (accepted, unread — do not tune) |
-| `z_idle_cpu_floor_mc` | `ROS_HCP_ZOMBIE_IDLE_CPU_FLOOR_MC` | 10 | Daily per-workload CPU (mC) counting as active; discouraged to tune |
+| `z_idle_cpu_floor_mc` | `ROS_HCP_ZOMBIE_IDLE_CPU_FLOOR_MC` | 10 | Daily per-workload CPU (mC) counting as active; discouraged to tune; validated ≤ `sleep_bh_activity_floor_mc` |
 | `z_short_window_days` | `ROS_HCP_ZOMBIE_SHORT_WINDOW_DAYS` | 3 | Pool-zero fast-lane window (d); validated ≤ idle window |
 | `z_short_required_days` | `ROS_HCP_ZOMBIE_SHORT_REQUIRED_DAYS` | 3 | Covered pool-evidence days; validated ≤ short window |
 | `z_idle_window_days` | `ROS_HCP_ZOMBIE_IDLE_WINDOW_DAYS` | 14 | Standard idle window (d); Christmas-docs apply — shorten with care |
 | `sleep_window_days` | `ROS_HCP_SLEEP_WINDOW_DAYS` | 14 | W8 sleep-candidate signature window (d) |
-| `sleep_bh_activity_floor_mc` | `ROS_HCP_SLEEP_BH_ACTIVITY_FLOOR_MC` | 10 | Daily per-workload BH CPU (mC) counting as active in hours (W8 signature) |
+| `sleep_bh_activity_floor_mc` | `ROS_HCP_SLEEP_BH_ACTIVITY_FLOOR_MC` | 10 | Daily per-workload BH CPU (mC) counting as active in hours (W8 signature); validated ≥ `z_idle_cpu_floor_mc` (the rules share one advisory key, so the floors must order their predicates — #1084) |
 | `sleep_outside_bh_idle_floor_mc` | `ROS_HCP_SLEEP_OUTSIDE_BH_IDLE_FLOOR_MC` | 10 | Daily per-workload CPU outside BH (mC) that breaks the W8 signature |
 
 Example GET/PUT body:
