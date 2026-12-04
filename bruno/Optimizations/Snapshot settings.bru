@@ -10,6 +10,18 @@ get {
   auth: inherit
 }
 
+docs {
+  Per-org snapshot classification thresholds and cost rate.
+
+  `cost_per_gib_month_usd` is a number only when the tenant set it
+  (`cost_per_gib_month_usd_source: "tenant"`) or ROS_SNAPSHOT_COST_PER_GIB_MONTH
+  locks it (`source: "env"`). Otherwise the value is `null` and the source is
+  `unset`: snapshot savings are priced from each cluster's cost-model storage
+  rate, which this org-level endpoint cannot report. A UI should show an
+  automatic/per-cluster state for `unset`, not a pre-filled number, and must not
+  send `0.05` back unless the user chooses it.
+}
+
 settings {
   encodeUrl: true
   timeout: 0

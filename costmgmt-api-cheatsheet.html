@@ -3293,11 +3293,13 @@ DELETE /api/cost-management/v1/recommendations/openshift/settings/snapshot</pre>
 | <code>never_restored_days</code> | <code>ROS_SNAPSHOT_NEVER_RESTORED_DAYS</code> | 30 | Never-restored threshold |
 | <code>stale_days</code> | <code>ROS_SNAPSHOT_STALE_DAYS</code> | 90 | Staleness and redundant age gate |
 | <code>redundant_threshold</code> | <code>ROS_SNAPSHOT_REDUNDANT_THRESHOLD</code> | 3 | Max snapshots per PVC before redundant |
-| <code>cost_per_gib_month_usd</code> | <code>ROS_SNAPSHOT_COST_PER_GIB_MONTH</code> | 0.05 | Monthly $/GiB holding estimate |
+| <code>cost_per_gib_month_usd</code> | <code>ROS_SNAPSHOT_COST_PER_GIB_MONTH</code> | <code>null</code> when unset | Monthly $/GiB holding estimate; <code>null</code> when neither the tenant nor the env lock sets one |
+| <code>cost_per_gib_month_usd_source</code> | — (derived) | <code>unset</code> | <code>tenant</code>, <code>env</code>, or <code>unset</code> — which rate is in force |
 | <code>inventory_fresh_hours</code> | <code>ROS_SNAPSHOT_INVENTORY_FRESH_HOURS</code> | 6 | Hours of fresh inventory for classify/reconcile |</p>
 </div>
 <div class="paragraph">
-<p>Example GET/PUT body:</p>
+<p>Example GET body for an org that never set the rate (savings are priced from each
+cluster&#8217;s cost-model storage rate, which this org-level endpoint cannot report):</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -3306,14 +3308,32 @@ DELETE /api/cost-management/v1/recommendations/openshift/settings/snapshot</pre>
   "never_restored_days": 30,
   "stale_days": 90,
   "redundant_threshold": 3,
-  "cost_per_gib_month_usd": 0.05,
+  "cost_per_gib_month_usd": null,
+  "cost_per_gib_month_usd_source": "unset",
   "inventory_fresh_hours": 6,
   "locked_fields": []
 }</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>DELETE returns <strong>204</strong> and removes per-org overrides (falls back to env or compiled defaults).</p>
+<p>Once the tenant PUTs a rate (or <code>ROS_SNAPSHOT_COST_PER_GIB_MONTH</code> is set) the value
+is a number and the source is <code>tenant</code> or <code>env</code>. Sending <code>null</code> or omitting
+<code>cost_per_gib_month_usd</code> on PUT leaves the stored rate untouched, so echoing the
+GET payload back cannot turn an unset rate into an explicit <code>0.05</code>.</p>
+</div>
+<div class="paragraph">
+<p>Example PUT body (partial update; other fields keep their stored values):</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlight"><code class="language-json" data-lang="json">{
+  "stale_days": 45,
+  "cost_per_gib_month_usd": 0.02
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>DELETE returns <strong>204</strong> and removes per-org overrides (rate becomes <code>unset</code> again when no env lock applies).</p>
 </div>
 </div>
 <div class="sect3">
@@ -5394,7 +5414,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-02 04:29:52 +0100
+Last updated 2026-12-04 02:06:52 +0100
 </div>
 </div>
 </body>

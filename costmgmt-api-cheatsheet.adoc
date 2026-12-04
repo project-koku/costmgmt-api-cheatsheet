@@ -2046,10 +2046,12 @@ DELETE /api/cost-management/v1/recommendations/openshift/settings/snapshot
 | `never_restored_days` | `ROS_SNAPSHOT_NEVER_RESTORED_DAYS` | 30 | Never-restored threshold |
 | `stale_days` | `ROS_SNAPSHOT_STALE_DAYS` | 90 | Staleness and redundant age gate |
 | `redundant_threshold` | `ROS_SNAPSHOT_REDUNDANT_THRESHOLD` | 3 | Max snapshots per PVC before redundant |
-| `cost_per_gib_month_usd` | `ROS_SNAPSHOT_COST_PER_GIB_MONTH` | 0.05 | Monthly $/GiB holding estimate |
+| `cost_per_gib_month_usd` | `ROS_SNAPSHOT_COST_PER_GIB_MONTH` | `null` when unset | Monthly $/GiB holding estimate; `null` when neither the tenant nor the env lock sets one |
+| `cost_per_gib_month_usd_source` | — (derived) | `unset` | `tenant`, `env`, or `unset` — which rate is in force |
 | `inventory_fresh_hours` | `ROS_SNAPSHOT_INVENTORY_FRESH_HOURS` | 6 | Hours of fresh inventory for classify/reconcile |
 
-Example GET/PUT body:
+Example GET body for an org that never set the rate (savings are priced from each
+cluster's cost-model storage rate, which this org-level endpoint cannot report):
 
 [source,json]
 ----
@@ -2058,13 +2060,29 @@ Example GET/PUT body:
   "never_restored_days": 30,
   "stale_days": 90,
   "redundant_threshold": 3,
-  "cost_per_gib_month_usd": 0.05,
+  "cost_per_gib_month_usd": null,
+  "cost_per_gib_month_usd_source": "unset",
   "inventory_fresh_hours": 6,
   "locked_fields": []
 }
 ----
 
-DELETE returns **204** and removes per-org overrides (falls back to env or compiled defaults).
+Once the tenant PUTs a rate (or `ROS_SNAPSHOT_COST_PER_GIB_MONTH` is set) the value
+is a number and the source is `tenant` or `env`. Sending `null` or omitting
+`cost_per_gib_month_usd` on PUT leaves the stored rate untouched, so echoing the
+GET payload back cannot turn an unset rate into an explicit `0.05`.
+
+Example PUT body (partial update; other fields keep their stored values):
+
+[source,json]
+----
+{
+  "stale_days": 45,
+  "cost_per_gib_month_usd": 0.02
+}
+----
+
+DELETE returns **204** and removes per-org overrides (rate becomes `unset` again when no env lock applies).
 
 ==== HCP advisories
 

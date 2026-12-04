@@ -29,6 +29,11 @@ docs {
   Per-org snapshot classification thresholds. `inventory_fresh_hours` controls how much
   recent inventory is used for classify/reconcile. Locked keys in `locked_fields` return 403 on PUT.
 
+  Omit `cost_per_gib_month_usd`, or send it as null, to leave the stored rate
+  untouched — an unset rate stays unset (savings then use each cluster's
+  cost-model storage rate). Sending a number sets it explicitly and reports
+  `cost_per_gib_month_usd_source: "tenant"` on the next GET.
+
   With RBAC enabled, PUT requires wildcard `cost-management:settings:write`.
   Permission denial returns 403 with status=error and message="User does not have
   permission to modify settings", without changing overrides or triggering work.
