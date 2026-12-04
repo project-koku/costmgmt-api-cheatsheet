@@ -2038,6 +2038,7 @@ Per-organization classification thresholds and cost rate (`locked_fields` lists 
 GET /api/cost-management/v1/recommendations/openshift/settings/snapshot
 PUT /api/cost-management/v1/recommendations/openshift/settings/snapshot
 DELETE /api/cost-management/v1/recommendations/openshift/settings/snapshot
+DELETE /api/cost-management/v1/recommendations/openshift/settings/snapshot/cost-rate
 ----
 
 | Setting | Env var (locks value) | Default | Description |
@@ -2082,7 +2083,12 @@ Example PUT body (partial update; other fields keep their stored values):
 }
 ----
 
-DELETE returns **204** and removes per-org overrides (rate becomes `unset` again when no env lock applies).
+`PUT` cannot clear the rate (an absent field or `null` means "keep"), so returning to
+per-cluster pricing is its own call: `DELETE .../settings/snapshot/cost-rate` returns
+**204**, writes the unset sentinel for `cost_per_gib_month_usd` only, and leaves the age
+thresholds alone; `GET` then reports `null` with source `unset`. `DELETE
+.../settings/snapshot` remains the full reset that drops every snapshot override. Both
+trigger the snapshot recalculation.
 
 ==== HCP advisories
 

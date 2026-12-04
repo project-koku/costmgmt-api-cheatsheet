@@ -1,0 +1,37 @@
+meta {
+  name: DELETE Settings Snapshot Cost Rate
+  type: http
+  seq: 42
+}
+
+delete {
+  url: {{baseURL}}/recommendations/openshift/settings/snapshot/cost-rate
+  body: none
+  auth: inherit
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+}
+
+docs {
+  Clears only the org's `cost_per_gib_month_usd` override; the age thresholds stay
+  as tuned. Snapshot savings then price from `ROS_SNAPSHOT_COST_PER_GIB_MONTH` or
+  each cluster's cost-model storage rate, and `GET settings/snapshot` reports
+  `cost_per_gib_month_usd: null` with source `unset`.
+
+  PUT cannot express this: an absent field means "keep" and `null` binds to the
+  same nil pointer. Use `DELETE Settings Snapshot` to reset every override.
+
+  Expect **204 No Content**; **403** with `locked_fields` when the rate is
+  env-locked or the caller lacks settings write permission.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 204
+}

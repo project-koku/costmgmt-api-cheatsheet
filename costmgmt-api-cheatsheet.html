@@ -3283,7 +3283,8 @@ GET /api/cost-management/v1/recommendations/openshift/snapshots/summary?order_by
 <div class="content">
 <pre>GET /api/cost-management/v1/recommendations/openshift/settings/snapshot
 PUT /api/cost-management/v1/recommendations/openshift/settings/snapshot
-DELETE /api/cost-management/v1/recommendations/openshift/settings/snapshot</pre>
+DELETE /api/cost-management/v1/recommendations/openshift/settings/snapshot
+DELETE /api/cost-management/v1/recommendations/openshift/settings/snapshot/cost-rate</pre>
 </div>
 </div>
 <div class="paragraph">
@@ -3333,7 +3334,12 @@ GET payload back cannot turn an unset rate into an explicit <code>0.05</code>.</
 </div>
 </div>
 <div class="paragraph">
-<p>DELETE returns <strong>204</strong> and removes per-org overrides (rate becomes <code>unset</code> again when no env lock applies).</p>
+<p><code>PUT</code> cannot clear the rate (an absent field or <code>null</code> means "keep"), so returning to
+per-cluster pricing is its own call: <code>DELETE &#8230;&#8203;/settings/snapshot/cost-rate</code> returns
+<strong>204</strong>, writes the unset sentinel for <code>cost_per_gib_month_usd</code> only, and leaves the age
+thresholds alone; <code>GET</code> then reports <code>null</code> with source <code>unset</code>. <code>DELETE
+&#8230;&#8203;/settings/snapshot</code> remains the full reset that drops every snapshot override. Both
+trigger the snapshot recalculation.</p>
 </div>
 </div>
 <div class="sect3">
@@ -5414,7 +5420,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-04 12:50:08 +0100
+Last updated 2026-12-04 13:40:48 +0100
 </div>
 </div>
 </body>
