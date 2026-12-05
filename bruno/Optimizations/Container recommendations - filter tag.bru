@@ -23,6 +23,8 @@ docs {
     filter[tag:<key>]=a,b                — OR within the same key
     filter[tag:team]=platform             — AND with other filter[tag:*] keys
     filter[tag:<key>]=*                   — key present (any value)
+    exclude[tag:<key>]=<value>            — subtract rows carrying the value; rows without the key are kept
+    filter[exact:tag:<key>]=<value>       — same match as filter[tag:<key>]
 
   Legacy flat form: ?tag=environment:production
 

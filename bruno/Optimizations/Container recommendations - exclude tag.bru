@@ -1,0 +1,37 @@
+meta {
+  name: Container recommendations - exclude tag
+  type: http
+  seq: 247
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift?exclude[tag:environment]=production&limit=20
+  body: none
+  auth: inherit
+}
+
+params:query {
+  exclude[tag:environment]: production
+  limit: 20
+}
+
+docs {
+  Exclude container recommendations whose namespace carries an OpenShift label value
+  (requires ROS_TAGS_ENABLED=true).
+
+  Syntax:
+    exclude[tag:<key>]=<value>          — drop rows whose key carries the value
+    exclude[tag:<key>]=a,b               — drop rows carrying any of the values
+    filter[exact:tag:<key>]=<value>      — same match as filter[tag:<key>]
+
+  Rows without the key are kept: exclusion is subtractive, not a negative match.
+  An excluded wildcard (exclude[tag:<key>]=*) is ignored. Both spellings behave
+  the same with ROS_TAGS_SOURCE=api and db, and include and exclude compose with AND.
+
+  When no containers match, meta.count is 0 and meta.warnings may describe the empty result.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

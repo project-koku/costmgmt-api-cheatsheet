@@ -930,6 +930,7 @@ Filter by OpenShift labels (requires `ROS_TAGS_ENABLED=true`; tags synced from K
 GET /api/cost-management/v1/recommendations/openshift/?filter[tag:environment]=production
 GET /api/cost-management/v1/recommendations/openshift/?filter[tag:environment]=production,staging
 GET /api/cost-management/v1/recommendations/openshift/?filter[tag:team]=platform
+GET /api/cost-management/v1/recommendations/openshift/?exclude[tag:environment]=production
 ----
 
 Tag filter syntax follows Koku report conventions:
@@ -938,7 +939,13 @@ Tag filter syntax follows Koku report conventions:
 * `filter[tag:<key>]=a,b` — OR within the same key (comma-separated)
 * Multiple `filter[tag:*]` keys — AND across keys
 * `filter[tag:<key>]=*` — key present with any value
+* `exclude[tag:<key>]=<value>` — subtract matching rows; rows without the key are kept
+* `filter[exact:tag:<key>]=<value>` — same match as `filter[tag:<key>]`
 * Legacy flat form `?tag=<key>:<value>` is also accepted
+
+An excluded wildcard (`exclude[tag:<key>]=*`) is ignored: it has no defined
+subtractive meaning. Include and exclude compose with AND, and both tag sources
+(`ROS_TAGS_SOURCE=api` and `db`) honour the exclude direction.
 
 NOTE: `filter[tag:key]` is supported on list endpoints and fleet history (`GET .../history`).
 It is NOT supported on per-resource detail endpoints (`GET .../containers/{id}`, etc.).

@@ -1582,7 +1582,8 @@ GET /api/cost-management/v1/recommendations/openshift/?exclude[project]=openshif
 <div class="content">
 <pre>GET /api/cost-management/v1/recommendations/openshift/?filter[tag:environment]=production
 GET /api/cost-management/v1/recommendations/openshift/?filter[tag:environment]=production,staging
-GET /api/cost-management/v1/recommendations/openshift/?filter[tag:team]=platform</pre>
+GET /api/cost-management/v1/recommendations/openshift/?filter[tag:team]=platform
+GET /api/cost-management/v1/recommendations/openshift/?exclude[tag:environment]=production</pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1603,9 +1604,20 @@ GET /api/cost-management/v1/recommendations/openshift/?filter[tag:team]=platform
 <p><code>filter[tag:&lt;key&gt;]=*</code> — key present with any value</p>
 </li>
 <li>
+<p><code>exclude[tag:&lt;key&gt;]=&lt;value&gt;</code> — subtract matching rows; rows without the key are kept</p>
+</li>
+<li>
+<p><code>filter[exact:tag:&lt;key&gt;]=&lt;value&gt;</code> — same match as <code>filter[tag:&lt;key&gt;]</code></p>
+</li>
+<li>
 <p>Legacy flat form <code>?tag=&lt;key&gt;:&lt;value&gt;</code> is also accepted</p>
 </li>
 </ul>
+</div>
+<div class="paragraph">
+<p>An excluded wildcard (<code>exclude[tag:&lt;key&gt;]=*</code>) is ignored: it has no defined
+subtractive meaning. Include and exclude compose with AND, and both tag sources
+(<code>ROS_TAGS_SOURCE=api</code> and <code>db</code>) honour the exclude direction.</p>
 </div>
 <div class="admonitionblock note">
 <table>
@@ -5431,7 +5443,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-05 18:56:08 +0100
+Last updated 2026-12-05 22:21:51 +0100
 </div>
 </div>
 </body>
