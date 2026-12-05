@@ -901,6 +901,13 @@ surface — a page minus itself is indistinguishable from a filter bug.</p>
 </ul>
 </div>
 <div class="paragraph">
+<p>Every mode accepts the filter&#8217;s aliases: <code>filter[exact:cluster_uuid]</code>,
+<code>exclude[cluster_uuid]</code> and <code>exclude[namespace]</code> bind exactly like the canonical
+spelling. The flat legacy <code>exact:cluster_uuid=&#8230;&#8203;</code> spelling is read by the
+handlers too, although the query gate only validates bracket keys (see the gate
+notes below).</p>
+</div>
+<div class="paragraph">
 <p>An include that matches no readable cluster is the route&#8217;s empty outcome; an
 exclude that matches nothing subtracts nothing.</p>
 </div>
@@ -1013,8 +1020,12 @@ own <code>400</code>, with its own message.</p>
 </div>
 <div class="paragraph">
 <p><code>filter[exact:x]</code> and <code>exclude[x]</code> are accepted exactly where <code>filter[x]</code> is, so
-a typo inside either is caught too. Authorization runs first: an unauthenticated
-or unentitled caller still sees <code>403</code>, never this list of keys.</p>
+a typo inside either is caught too, in every alias spelling
+(<code>filter[exact:cluster_uuid]</code>, <code>exclude[namespace]</code>). The flat legacy <code>exact:x</code>
+spelling is one of those bare top-level parameters: the gate does not validate
+it, and the handlers read it as the same exact filter. Authorization runs first:
+an unauthenticated or unentitled caller still sees <code>403</code>, never this list of
+keys.</p>
 </div>
 </div>
 <div class="sect2">
@@ -2101,10 +2112,10 @@ GET /api/cost-management/v1/recommendations/openshift/namespaces?format=csv</pre
 <div class="ulist">
 <ul>
 <li>
-<p><code>filter[cluster]</code> — cluster UUID (include mode by default; <code>filter[exact:cluster]</code>, <code>exclude[cluster]</code> for exact/exclude). Legacy flat <code>cluster</code> / <code>cluster_uuid</code> accepted.</p>
+<p><code>filter[cluster]</code> — cluster UUID (include mode by default; <code>filter[exact:cluster]</code>, <code>exclude[cluster]</code> for exact/exclude; the <code>cluster_uuid</code> alias and the flat <code>exact:cluster_uuid</code> spelling bind the same way). Legacy flat <code>cluster</code> / <code>cluster_uuid</code> accepted.</p>
 </li>
 <li>
-<p><code>filter[project]</code> — namespace name (comma-separated OR). <code>filter[namespace]</code> is an alias for <code>filter[project]</code>; flat <code>project</code> / <code>namespace</code> also accepted.</p>
+<p><code>filter[project]</code> — namespace name (comma-separated OR). <code>filter[namespace]</code> is an alias for <code>filter[project]</code>, and the modifiers bind through it (<code>filter[exact:namespace]</code>, <code>exclude[namespace]</code>); flat <code>project</code> / <code>namespace</code> also accepted.</p>
 </li>
 <li>
 <p><code>filter[idle_state]</code> — <code>active</code>, <code>idle</code>, or <code>zombie</code> (comma-separated values are ORed). Aggregated from child container/GPU rows.</p>
@@ -5420,7 +5431,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-04 19:57:56 +0100
+Last updated 2026-12-05 18:56:08 +0100
 </div>
 </div>
 </body>

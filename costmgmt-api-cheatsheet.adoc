@@ -446,6 +446,12 @@ two modes of the same filter, and they compose:
 * The same value both kept and dropped (ignoring case) is a `400` on every
   surface — a page minus itself is indistinguishable from a filter bug.
 
+Every mode accepts the filter's aliases: `filter[exact:cluster_uuid]`,
+`exclude[cluster_uuid]` and `exclude[namespace]` bind exactly like the canonical
+spelling. The flat legacy `exact:cluster_uuid=...` spelling is read by the
+handlers too, although the query gate only validates bracket keys (see the gate
+notes below).
+
 An include that matches no readable cluster is the route's empty outcome; an
 exclude that matches nothing subtracts nothing.
 
@@ -535,8 +541,12 @@ What is never rejected:
   own `400`, with its own message.
 
 `filter[exact:x]` and `exclude[x]` are accepted exactly where `filter[x]` is, so
-a typo inside either is caught too. Authorization runs first: an unauthenticated
-or unentitled caller still sees `403`, never this list of keys.
+a typo inside either is caught too, in every alias spelling
+(`filter[exact:cluster_uuid]`, `exclude[namespace]`). The flat legacy `exact:x`
+spelling is one of those bare top-level parameters: the gate does not validate
+it, and the handlers read it as the same exact filter. Authorization runs first:
+an unauthenticated or unentitled caller still sees `403`, never this list of
+keys.
 
 === Notification codes (reference)
 
@@ -1255,8 +1265,8 @@ Canonical list path. Legacy alias (identical behavior): `GET /api/cost-managemen
 
 List filters:
 
-* `filter[cluster]` — cluster UUID (include mode by default; `filter[exact:cluster]`, `exclude[cluster]` for exact/exclude). Legacy flat `cluster` / `cluster_uuid` accepted.
-* `filter[project]` — namespace name (comma-separated OR). `filter[namespace]` is an alias for `filter[project]`; flat `project` / `namespace` also accepted.
+* `filter[cluster]` — cluster UUID (include mode by default; `filter[exact:cluster]`, `exclude[cluster]` for exact/exclude; the `cluster_uuid` alias and the flat `exact:cluster_uuid` spelling bind the same way). Legacy flat `cluster` / `cluster_uuid` accepted.
+* `filter[project]` — namespace name (comma-separated OR). `filter[namespace]` is an alias for `filter[project]`, and the modifiers bind through it (`filter[exact:namespace]`, `exclude[namespace]`); flat `project` / `namespace` also accepted.
 * `filter[idle_state]` — `active`, `idle`, or `zombie` (comma-separated values are ORed). Aggregated from child container/GPU rows.
 * `filter[stale]` — tri-state: `false` (default, fresh only), `only` (stale rows only), `true` (no filter, both). Stale when the cluster stops reporting past `ROS_CLUSTER_LIVENESS_HOURS` (default 14 days) or a cycle stops refreshing the row past `ROS_STALENESS_THRESHOLD_HOURS` (default 48). Legacy `?stale=` accepted for all three values.
 * `filter[engine]` — `cost` or `performance`; omits the other engine from `recommendation_engines` on each item (legacy `?engine=` also accepted).

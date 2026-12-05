@@ -1,0 +1,37 @@
+meta {
+  name: Container list - the flat exact spelling
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/?exact:cluster_uuid=demolab&limit=10
+  body: none
+  auth: inherit
+}
+
+params:query {
+  exact:cluster_uuid: demolab
+  limit: 10
+}
+
+docs {
+  The flat legacy `exact:cluster_uuid=…` spelling binds the same exact filter as
+  `filter[exact:cluster_uuid]` (#1030): the value matches the cluster's alias or
+  UUID literally, never as a substring.
+
+  Unlike the four bracket families, this is a bare top-level parameter, so the
+  query gate does not validate it — a misspelt `exact:` key is ignored rather
+  than rejected. Prefer `filter[exact:cluster_uuid]` when you want the gate to
+  catch typos; both forms filter identically.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isArray
+}

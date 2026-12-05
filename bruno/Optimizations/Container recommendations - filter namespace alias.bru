@@ -27,6 +27,9 @@ docs {
     ?filter[namespace]=openshift-monitoring
     ?filter[project]=openshift-monitoring
 
+  The modifiers bind through the alias too: ?filter[exact:namespace]=... and
+  ?exclude[namespace]=... address the same field (#1030).
+
   Legacy flat form ?namespace=openshift-monitoring is also accepted.
   See Container recommendations - filter project workload for bracket filter[project].
 }
