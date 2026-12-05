@@ -499,6 +499,35 @@ value byte-for-byte with the grant: an alias was `400 invalid cluster_uuid`,
 non-canonical UUID (uppercase, braced, `urn:uuid:`) matched nothing and
 answered an empty `200`.
 
+[[rbac-grant-grain]]
+=== RBAC grant grain: what `openshift.node` alone unlocks
+
+Cost Management permissions are per resource. `openshift.cluster` names the
+clusters whose rows you read, `openshift.project` names the namespaces, and
+`openshift.node` names nodes — nothing else. An identity whose only grant is
+`openshift.node` therefore reads node-grain surfaces, and never a workload-grain
+row (#1119, #1020):
+
+* **Served (node grain):** `/nodes`, `/nodes/{node}`,
+  `/node/{id}/hourly-utilization`, `/machinesets`, GPU MIG and GPU time-slicing
+  (node-scoped rows), and the fleet heatmap.
+* **Empty shape — `200`, never org-wide rows:** containers, namespaces, PVCs
+  (`/pvcs`, `group_by`, CSV, `/pvcs/detail`, `/quality/pvcs`), ResourceQuota
+  (`/quota`, `group_by`, CSV, detail, trend), ClusterResourceQuota (list and
+  detail), VMs (`/vm`, grouped, `/vm/detail`, `/vm/hourly-activity`,
+  `/vms/{vm}/history`, `/quality/vms`, `/instance-types`), snapshots (list,
+  summary, age-distribution, cost-by-type, `/quality/snapshots`),
+  `/workload-types`, HCP advisories, `/hcp/fleet-capacity` with its history,
+  and `/history`. A resolved single object answers `404`, indistinguishable
+  from an unknown id.
+* **Org-level by design:** `/fleet-summary` and `/savings-summary` stay
+  org-wide for a node grant — the #789 owner decision, not a scoping gap.
+
+The global `*` wildcard, a non-empty `openshift.cluster` grant and a non-empty
+`openshift.project` grant keep their existing scope; a project grant still does
+not imply a cluster on cluster-grain surfaces (see the ClusterResourceQuota
+grain).
+
 [[unsupported-query-keys]]
 === Unsupported query keys answer `400`, not an empty page
 

@@ -230,6 +230,7 @@ summary { cursor: pointer; font-weight: 500; }
 <li><a href="#_optimizations_resource_optimization_for_openshift">Optimizations (Resource Optimization for OpenShift)</a>
 <ul class="sectlevel2">
 <li><a href="#cluster-filter">Cluster filter: one rule on every Optimizations surface</a></li>
+<li><a href="#rbac-grant-grain">RBAC grant grain: what <code>openshift.node</code> alone unlocks</a></li>
 <li><a href="#unsupported-query-keys">Unsupported query keys answer <code>400</code>, not an empty page</a></li>
 <li><a href="#_notification_codes_reference">Notification codes (reference)</a></li>
 <li><a href="#_fleet_summary">Fleet summary</a></li>
@@ -962,6 +963,46 @@ value byte-for-byte with the grant: an alias was <code>400 invalid cluster_uuid<
 <code>filter[exact:cluster]</code> and <code>exclude[cluster]</code> were ignored, and a valid but
 non-canonical UUID (uppercase, braced, <code>urn:uuid:</code>) matched nothing and
 answered an empty <code>200</code>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="rbac-grant-grain">RBAC grant grain: what <code>openshift.node</code> alone unlocks</h3>
+<div class="paragraph">
+<p>Cost Management permissions are per resource. <code>openshift.cluster</code> names the
+clusters whose rows you read, <code>openshift.project</code> names the namespaces, and
+<code>openshift.node</code> names nodes — nothing else. An identity whose only grant is
+<code>openshift.node</code> therefore reads node-grain surfaces, and never a workload-grain
+row (#1119, #1020):</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>Served (node grain):</strong> <code>/nodes</code>, <code>/nodes/{node}</code>,
+<code>/node/{id}/hourly-utilization</code>, <code>/machinesets</code>, GPU MIG and GPU time-slicing
+(node-scoped rows), and the fleet heatmap.</p>
+</li>
+<li>
+<p><strong>Empty shape — <code>200</code>, never org-wide rows:</strong> containers, namespaces, PVCs
+(<code>/pvcs</code>, <code>group_by</code>, CSV, <code>/pvcs/detail</code>, <code>/quality/pvcs</code>), ResourceQuota
+(<code>/quota</code>, <code>group_by</code>, CSV, detail, trend), ClusterResourceQuota (list and
+detail), VMs (<code>/vm</code>, grouped, <code>/vm/detail</code>, <code>/vm/hourly-activity</code>,
+<code>/vms/{vm}/history</code>, <code>/quality/vms</code>, <code>/instance-types</code>), snapshots (list,
+summary, age-distribution, cost-by-type, <code>/quality/snapshots</code>),
+<code>/workload-types</code>, HCP advisories, <code>/hcp/fleet-capacity</code> with its history,
+and <code>/history</code>. A resolved single object answers <code>404</code>, indistinguishable
+from an unknown id.</p>
+</li>
+<li>
+<p><strong>Org-level by design:</strong> <code>/fleet-summary</code> and <code>/savings-summary</code> stay
+org-wide for a node grant — the #789 owner decision, not a scoping gap.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>The global <code>*</code> wildcard, a non-empty <code>openshift.cluster</code> grant and a non-empty
+<code>openshift.project</code> grant keep their existing scope; a project grant still does
+not imply a cluster on cluster-grain surfaces (see the ClusterResourceQuota
+grain).</p>
 </div>
 </div>
 <div class="sect2">
@@ -5443,7 +5484,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-05 22:21:51 +0100
+Last updated 2026-12-05 23:16:05 +0100
 </div>
 </div>
 </body>

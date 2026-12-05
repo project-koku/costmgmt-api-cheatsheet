@@ -33,6 +33,11 @@ docs {
   Empty `data` with HTTP 200 is expected when RBAC scope and tag match do not overlap
   (same as `filter[cluster]` for an inaccessible cluster plus a tag filter).
 
+  An identity whose only grant is `openshift.node` holds no workload-grain grant, so
+  this route answers `data: []` regardless of the tag filter (see the "RBAC grant
+  grain" section of the cheat sheet, #1119/#1020). Node-grain routes
+  (`/nodes`, `/machinesets`, GPU MIG) still serve that identity.
+
   Requires `ROS_TAGS_ENABLED=true` and synced tags from Koku.
 }
 
