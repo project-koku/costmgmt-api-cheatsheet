@@ -2784,6 +2784,16 @@ DELETE as a real read-only user, and verify a fresh authorized GET still sees
 the seeded value. *Checking HTTP 403 alone is insufficient.* Never run mutation
 checks on a shared lab/customer organization; clean up only test-owned state.
 
+=== Settings write body size
+
+Every settings write (`PUT`, `POST`, `PATCH`, `DELETE` under
+`/recommendations/openshift/settings/`) accepts a body of at most 1 MiB by
+default (`ROS_SETTINGS_MAX_BODY_MIB`). A larger body is rejected with
+`413 Request Entity Too Large` before the handler runs, so one entitled request
+cannot buffer an unbounded document in the API pod. Reads are unaffected, and
+other endpoints keep their own limits (`POST /internal/tags/sync`, for example,
+keeps `ROS_TAGS_SYNC_MAX_BODY_MIB`).
+
 === Platform settings lock
 
 When `ROS_SETTINGS_LOCKED=true`, tenant settings overrides are ignored on read and all settings `PUT`/`DELETE` requests return `403 Forbidden`:
@@ -3046,7 +3056,7 @@ PUT returns `202 Accepted` and triggers asynchronous digest reship (`reship_ros`
 
 Overnight windows are allowed: `schedule.end_time` may be before `schedule.start_time` (for example Mon–Fri `22:00`–`06:00`). The window is half-open `[start, end)` on the **local wall clock** in the IANA timezone (not elapsed duration; DST may skip or repeat an hour). Samples after midnight belong to the previous calendar day's shift (Friday's shift includes Saturday morning until `end_time`). Equal start and end times return `400`. `08:00`–`17:00` in the example below is a typical office window, not the only legal window. PUT may include a non-fatal wrap warning.
 
-`enabled: false` keeps the override row but disables business-hours digest generation for that scope. DELETE removes the override so the scope inherits from cluster or org default.
+`enabled: false` keeps the override row but disables business-hours digest generation for that scope. Omitting `enabled` leaves the stored value unchanged, so a PUT that does not mention the field never enables a scope stored as disabled; a scope with no stored row starts enabled. DELETE removes the override so the scope inherits from cluster or org default.
 
 Example PUT body:
 

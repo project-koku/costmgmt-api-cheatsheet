@@ -247,6 +247,7 @@ summary { cursor: pointer; font-weight: 500; }
 <li><a href="#_recommendation_term_settings">Recommendation term settings</a></li>
 <li><a href="#_settings_capabilities">Settings capabilities</a></li>
 <li><a href="#_settings_write_authorization_rbac">Settings write authorization (RBAC)</a></li>
+<li><a href="#_settings_write_body_size">Settings write body size</a></li>
 <li><a href="#_platform_settings_lock">Platform settings lock</a></li>
 <li><a href="#_recommendation_threshold_settings">Recommendation threshold settings</a></li>
 <li><a href="#_business_hours_settings">Business hours settings</a></li>
@@ -4387,6 +4388,18 @@ checks on a shared lab/customer organization; clean up only test-owned state.</p
 </div>
 </div>
 <div class="sect2">
+<h3 id="_settings_write_body_size">Settings write body size</h3>
+<div class="paragraph">
+<p>Every settings write (<code>PUT</code>, <code>POST</code>, <code>PATCH</code>, <code>DELETE</code> under
+<code>/recommendations/openshift/settings/</code>) accepts a body of at most 1 MiB by
+default (<code>ROS_SETTINGS_MAX_BODY_MIB</code>). A larger body is rejected with
+<code>413 Request Entity Too Large</code> before the handler runs, so one entitled request
+cannot buffer an unbounded document in the API pod. Reads are unaffected, and
+other endpoints keep their own limits (<code>POST /internal/tags/sync</code>, for example,
+keeps <code>ROS_TAGS_SYNC_MAX_BODY_MIB</code>).</p>
+</div>
+</div>
+<div class="sect2">
 <h3 id="_platform_settings_lock">Platform settings lock</h3>
 <div class="paragraph">
 <p>When <code>ROS_SETTINGS_LOCKED=true</code>, tenant settings overrides are ignored on read and all settings <code>PUT</code>/<code>DELETE</code> requests return <code>403 Forbidden</code>:</p>
@@ -4683,7 +4696,7 @@ DELETE /api/cost-management/v1/recommendations/openshift/settings/business-hours
 <p>Overnight windows are allowed: <code>schedule.end_time</code> may be before <code>schedule.start_time</code> (for example Mon–Fri <code>22:00</code>–<code>06:00</code>). The window is half-open <code>[start, end)</code> on the <strong>local wall clock</strong> in the IANA timezone (not elapsed duration; DST may skip or repeat an hour). Samples after midnight belong to the previous calendar day&#8217;s shift (Friday&#8217;s shift includes Saturday morning until <code>end_time</code>). Equal start and end times return <code>400</code>. <code>08:00</code>–<code>17:00</code> in the example below is a typical office window, not the only legal window. PUT may include a non-fatal wrap warning.</p>
 </div>
 <div class="paragraph">
-<p><code>enabled: false</code> keeps the override row but disables business-hours digest generation for that scope. DELETE removes the override so the scope inherits from cluster or org default.</p>
+<p><code>enabled: false</code> keeps the override row but disables business-hours digest generation for that scope. Omitting <code>enabled</code> leaves the stored value unchanged, so a PUT that does not mention the field never enables a scope stored as disabled; a scope with no stored row starts enabled. DELETE removes the override so the scope inherits from cluster or org default.</p>
 </div>
 <div class="paragraph">
 <p>Example PUT body:</p>
@@ -5484,7 +5497,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-05 23:16:05 +0100
+Last updated 2026-12-06 04:14:09 +0100
 </div>
 </div>
 </body>
