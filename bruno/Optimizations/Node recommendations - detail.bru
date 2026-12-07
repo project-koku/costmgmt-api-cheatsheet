@@ -12,6 +12,11 @@ get {
 
 params:query {
   ~filter[cluster]: CLUSTER_UUID
+  ~filter[term]: medium_term
+  ~filter[engine]: cost
+  ~include: explanation
+  ~start_date: 2026-01-01
+  ~end_date: 2026-06-29
 }
 
 headers {
@@ -22,6 +27,12 @@ docs {
   Single-node detail: GET .../recommendations/openshift/nodes/{node}
 
   Optional query: filter[cluster] or cluster_uuid when the node name is not unique across clusters.
+
+  Optional query: filter[term] (or legacy term) selects one nested recommendation_terms entry
+  (short|medium|long, short_term|medium_term|long_term); a term the node has no row for answers 404.
+  filter[engine] (or legacy engine) narrows the engine blocks to cost|performance; any other value is 400.
+  include=explanation adds the per-engine explanation object when the row carries explanation inputs.
+  start_date / end_date (YYYY-MM-DD) window the daily_digests series; an unparseable date is ignored.
 
   Response includes nested recommendation_terms (short/medium/long) with cost and performance
   engines, shared metrics (cpu_util_p50, mem_util_p95), category (unified classification field),

@@ -1499,6 +1499,8 @@ RBAC: node list and detail require `cost-management.openshift.node` permission (
 
 Single-node detail: `GET .../nodes/{node}?filter[cluster]=CLUSTER_UUID` (registered). List-filter equivalent: `filter[node]` + `filter[cluster]` with `limit=1` (same response shape). This route renders one node, so `filter[cluster]` must resolve to **one** readable cluster — an alias matching several answers `400` rather than merging two clusters' sizing numbers and days under one `cluster_uuid` (see <<cluster-filter,cluster filter>>).
 
+Detail query parameters: `filter[term]` (legacy `term`) selects the nested `recommendation_terms` entry — `short`|`medium`|`long` or `short_term`|`medium_term`|`long_term`; a term the node has no row for answers `404` rather than an empty `200`. `filter[engine]` (legacy `engine`) narrows the engine blocks to `cost`|`performance`; any other value is a `400`. `include=explanation` adds the per-engine `explanation` object when the row carries explanation inputs (unknown include tokens are ignored). `start_date` / `end_date` (`YYYY-MM-DD`) window the `daily_digests` series; an unparseable date is ignored, not rejected. Errors: `400` (ambiguous `filter[cluster]`, invalid term or engine), `404` (node not visible to the caller), `503` (digest read failed).
+
 ----
 GET /api/cost-management/v1/recommendations/openshift/nodes?filter[is_underutilized]=true
 GET /api/cost-management/v1/recommendations/openshift/nodes?filter[stranded_resource]=memory
@@ -2714,12 +2716,12 @@ Example GET response:
 Customers can configure their own 3 recommendation term windows (1–90 days each), replacing the fixed short (1d) / medium (7d) / long (15d) defaults:
 
 ----
-GET /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc}
-PUT /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc}
-DELETE /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc}
+GET /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc|vm}
+PUT /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc|vm}
+DELETE /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc|vm}
 ----
 
-Required query parameter `recommendation_type` selects the plugin whose short/medium/long windows are read or updated. VM term windows use `/settings/vm/terms` instead. Use `GET /settings/capabilities` to see which types are enabled and support terms.
+Required query parameter `recommendation_type` selects the plugin whose short/medium/long windows are read or updated. It accepts any plugin whose `GET /settings/capabilities` entry reports `supports_terms` — `container`, `namespace`, `node`, `gpu`, `pvc` and `vm`. The generic route reads and writes the same stored configuration as each plugin's dedicated settings route (for VM: `/settings/vm/terms`); VM keeps its own term vocabulary and defaults (`short_term`/`medium_term`/`long_term`, 7/15/30 days, `window_days` maximum 90). Use `GET /settings/capabilities` to see which types are enabled and support terms.
 
 === Settings capabilities
 

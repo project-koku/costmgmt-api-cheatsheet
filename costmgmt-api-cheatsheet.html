@@ -2467,6 +2467,9 @@ GET /api/cost-management/v1/recommendations/openshift/nodes?format=csv</pre>
 <div class="paragraph">
 <p>Single-node detail: <code>GET &#8230;&#8203;/nodes/{node}?filter[cluster]=CLUSTER_UUID</code> (registered). List-filter equivalent: <code>filter[node]</code> + <code>filter[cluster]</code> with <code>limit=1</code> (same response shape). This route renders one node, so <code>filter[cluster]</code> must resolve to <strong>one</strong> readable cluster — an alias matching several answers <code>400</code> rather than merging two clusters' sizing numbers and days under one <code>cluster_uuid</code> (see <a href="#cluster-filter">cluster filter</a>).</p>
 </div>
+<div class="paragraph">
+<p>Detail query parameters: <code>filter[term]</code> (legacy <code>term</code>) selects the nested <code>recommendation_terms</code> entry — <code>short</code>|<code>medium</code>|<code>long</code> or <code>short_term</code>|<code>medium_term</code>|<code>long_term</code>; a term the node has no row for answers <code>404</code> rather than an empty <code>200</code>. <code>filter[engine]</code> (legacy <code>engine</code>) narrows the engine blocks to <code>cost</code>|<code>performance</code>; any other value is a <code>400</code>. <code>include=explanation</code> adds the per-engine <code>explanation</code> object when the row carries explanation inputs (unknown include tokens are ignored). <code>start_date</code> / <code>end_date</code> (<code>YYYY-MM-DD</code>) window the <code>daily_digests</code> series; an unparseable date is ignored, not rejected. Errors: <code>400</code> (ambiguous <code>filter[cluster]</code>, invalid term or engine), <code>404</code> (node not visible to the caller), <code>503</code> (digest read failed).</p>
+</div>
 <div class="listingblock">
 <div class="content">
 <pre>GET /api/cost-management/v1/recommendations/openshift/nodes?filter[is_underutilized]=true
@@ -4306,13 +4309,13 @@ DELETE /api/cost-management/v1/recommendations/openshift/settings/vm/terms</pre>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>GET /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc}
-PUT /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc}
-DELETE /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc}</pre>
+<pre>GET /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc|vm}
+PUT /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc|vm}
+DELETE /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc|vm}</pre>
 </div>
 </div>
 <div class="paragraph">
-<p>Required query parameter <code>recommendation_type</code> selects the plugin whose short/medium/long windows are read or updated. VM term windows use <code>/settings/vm/terms</code> instead. Use <code>GET /settings/capabilities</code> to see which types are enabled and support terms.</p>
+<p>Required query parameter <code>recommendation_type</code> selects the plugin whose short/medium/long windows are read or updated. It accepts any plugin whose <code>GET /settings/capabilities</code> entry reports <code>supports_terms</code> — <code>container</code>, <code>namespace</code>, <code>node</code>, <code>gpu</code>, <code>pvc</code> and <code>vm</code>. The generic route reads and writes the same stored configuration as each plugin&#8217;s dedicated settings route (for VM: <code>/settings/vm/terms</code>); VM keeps its own term vocabulary and defaults (<code>short_term</code>/<code>medium_term</code>/<code>long_term</code>, 7/15/30 days, <code>window_days</code> maximum 90). Use <code>GET /settings/capabilities</code> to see which types are enabled and support terms.</p>
 </div>
 </div>
 <div class="sect2">
@@ -5497,7 +5500,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-06 04:14:09 +0100
+Last updated 2026-12-07 18:44:16 +0100
 </div>
 </div>
 </body>
