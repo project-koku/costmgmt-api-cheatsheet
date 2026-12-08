@@ -2006,6 +2006,43 @@ GET /api/cost-management/v1/recommendations/openshift/quality/containers?order_b
 <p>The legacy path <code>/quality</code> is a backward-compatible alias for <code>/quality/containers</code>.</p>
 </div>
 <div class="paragraph">
+<p><strong>Container quality summary</strong> (fleet/period aggregate for dashboards):</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>GET /api/cost-management/v1/recommendations/openshift/quality/summary
+GET /api/cost-management/v1/recommendations/openshift/quality/summary?filter[project]=payments</pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>/quality/summary</code> answers the question the list endpoint cannot: what are the
+numbers for the <strong>whole</strong> filtered period? It returns <code>recommendation_count</code>,
+<code>stability_pct</code> (mean over rows carrying a score), <code>adoption_pct</code> (adopted rows
+over all rows), <code>oom_events_total</code>, and one <code>buckets[]</code> entry per UTC day:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlight"><code class="language-json" data-lang="json">{
+  "recommendation_count": 5000,
+  "stability_pct": 0.82,
+  "adoption_pct": 0.41,
+  "oom_events_total": 37,
+  "buckets": [
+    { "date": "2026-04-01", "recommendation_count": 120, "stability_pct": 0.79,
+      "adoption_pct": 0.38, "oom_events_total": 4 }
+  ]
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Both rates use the same <strong>0.0-1.0</strong> scale as the row fields, and <code>null</code> means
+the population had nothing to average. The endpoint reads no <code>limit</code>, <code>offset</code>,
+<code>order_by</code>, <code>order_how</code> or <code>format</code>; filters, the <code>cost</code> engine default and RBAC
+scope match <code>/quality/containers</code>. The fleet <code>stability_pct</code> is weighted by row
+count, so it is not the mean of the daily bucket values. Paginating the list
+never changes these numbers — that is the point of the endpoint.</p>
+</div>
+<div class="paragraph">
 <p><strong>PVC quality</strong> (stability, adoption, days_above_threshold):</p>
 </div>
 <div class="listingblock">
@@ -5500,7 +5537,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-07 18:44:16 +0100
+Last updated 2026-12-08 18:14:48 +0100
 </div>
 </div>
 </body>

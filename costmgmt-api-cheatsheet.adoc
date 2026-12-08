@@ -1202,6 +1202,39 @@ GET /api/cost-management/v1/recommendations/openshift/quality/containers?order_b
 
 The legacy path `/quality` is a backward-compatible alias for `/quality/containers`.
 
+**Container quality summary** (fleet/period aggregate for dashboards):
+
+----
+GET /api/cost-management/v1/recommendations/openshift/quality/summary
+GET /api/cost-management/v1/recommendations/openshift/quality/summary?filter[project]=payments
+----
+
+`/quality/summary` answers the question the list endpoint cannot: what are the
+numbers for the *whole* filtered period? It returns `recommendation_count`,
+`stability_pct` (mean over rows carrying a score), `adoption_pct` (adopted rows
+over all rows), `oom_events_total`, and one `buckets[]` entry per UTC day:
+
+[source,json]
+----
+{
+  "recommendation_count": 5000,
+  "stability_pct": 0.82,
+  "adoption_pct": 0.41,
+  "oom_events_total": 37,
+  "buckets": [
+    { "date": "2026-04-01", "recommendation_count": 120, "stability_pct": 0.79,
+      "adoption_pct": 0.38, "oom_events_total": 4 }
+  ]
+}
+----
+
+Both rates use the same **0.0-1.0** scale as the row fields, and `null` means
+the population had nothing to average. The endpoint reads no `limit`, `offset`,
+`order_by`, `order_how` or `format`; filters, the `cost` engine default and RBAC
+scope match `/quality/containers`. The fleet `stability_pct` is weighted by row
+count, so it is not the mean of the daily bucket values. Paginating the list
+never changes these numbers — that is the point of the endpoint.
+
 **PVC quality** (stability, adoption, days_above_threshold):
 
 ----

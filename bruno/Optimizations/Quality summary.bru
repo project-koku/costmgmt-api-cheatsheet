@@ -1,0 +1,33 @@
+meta {
+  name: Quality summary
+  type: http
+  seq: 71
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/quality/summary
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[engine]: cost
+}
+
+docs {
+  Fleet/period aggregate for the quality dashboard header.
+
+  Returns recommendation_count, stability_pct (mean over scored rows),
+  adoption_pct (adopted / all rows) and oom_events_total for the WHOLE
+  filtered population, plus one buckets[] entry per UTC day.
+
+  Reads no limit/offset/order_by/format: paging the /quality/containers list
+  must not change these numbers. Rates are on the 0.0-1.0 scale; null means
+  there was nothing to average. Filters, the cost engine default and RBAC
+  scope match the list endpoint.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

@@ -1,0 +1,26 @@
+meta {
+  name: Quality summary - filter project
+  type: http
+  seq: 72
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/quality/summary?filter[project]=payments&filter[engine]=cost
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[project]: payments
+  filter[engine]: cost
+}
+
+docs {
+  The summary narrows with the same filters as the list: the aggregate here
+  covers only the payments namespace, and its buckets[] follow the same scope.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
