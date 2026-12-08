@@ -3931,8 +3931,21 @@ The per-VM <strong>history</strong> export is unchanged.</p>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>GET /api/cost-management/v1/recommendations/openshift/instance-types?cluster_uuid=UUID</pre>
+<pre>GET /api/cost-management/v1/recommendations/openshift/instance-types?cluster_uuid=UUID_OR_ALIAS</pre>
 </div>
+</div>
+<div class="paragraph">
+<p><code>cluster_uuid</code> takes a canonical UUID or a flat cluster alias (the <code>cluster</code>
+spelling is equivalent, as are the bracket <code>filter[cluster_uuid]</code> /
+<code>filter[cluster]</code> forms). The catalog is cluster-grain, so it follows the
+one-cluster rule of the other single-cluster surfaces: <code>filter[exact:cluster]</code>
+names the cluster too, <code>exclude[cluster]</code> subtracts it, and an alias that
+matches several readable clusters is <code>400</code> with the match count and the way
+out. A request that resolves to no readable cluster — including a node-only
+identity, which holds no cluster-grain grant — is <code>200</code> with
+<code>instance_types: []</code>, never a <code>400</code>. Before #979 the route read only the flat
+canonical UUID, so an alias was <code>400 invalid cluster_uuid</code> and the three modes
+were rejected by the query gate.</p>
 </div>
 </div>
 <div class="sect3">
@@ -5537,7 +5550,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-08 18:14:48 +0100
+Last updated 2026-12-08 19:18:51 +0100
 </div>
 </div>
 </body>

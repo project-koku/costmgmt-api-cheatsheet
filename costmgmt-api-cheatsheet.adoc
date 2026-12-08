@@ -2508,8 +2508,20 @@ The per-VM **history** export is unchanged.
 Catalog of instance types and VM preference summary for a cluster:
 
 ----
-GET /api/cost-management/v1/recommendations/openshift/instance-types?cluster_uuid=UUID
+GET /api/cost-management/v1/recommendations/openshift/instance-types?cluster_uuid=UUID_OR_ALIAS
 ----
+
+`cluster_uuid` takes a canonical UUID or a flat cluster alias (the `cluster`
+spelling is equivalent, as are the bracket `filter[cluster_uuid]` /
+`filter[cluster]` forms). The catalog is cluster-grain, so it follows the
+one-cluster rule of the other single-cluster surfaces: `filter[exact:cluster]`
+names the cluster too, `exclude[cluster]` subtracts it, and an alias that
+matches several readable clusters is `400` with the match count and the way
+out. A request that resolves to no readable cluster — including a node-only
+identity, which holds no cluster-grain grant — is `200` with
+`instance_types: []`, never a `400`. Before #979 the route read only the flat
+canonical UUID, so an alias was `400 invalid cluster_uuid` and the three modes
+were rejected by the query gate.
 
 ==== VM settings
 

@@ -1,0 +1,48 @@
+meta {
+  name: Instance types - an alias names exactly one cluster
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/instance-types?filter[cluster]=prod-east
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[cluster]: prod-east
+}
+
+docs {
+  The instance-types catalog is cluster-grain, so it is a one-cluster surface.
+  Until #979 it read only a flat canonical `cluster_uuid`: the alias every list
+  surface returns answered `400 invalid cluster_uuid`, and the query gate
+  rejected `filter[cluster]`, `filter[exact:cluster]` and `exclude[cluster]`.
+
+  Now the identity (flat `cluster_uuid` / `cluster`, bracket
+  `filter[cluster_uuid]` / `filter[cluster]`) and the three modes resolve
+  together, and the one-cluster rule applies:
+
+  * an alias that matches exactly one readable cluster is served, echoing that
+    cluster's canonical `cluster_uuid`;
+  * an alias that matches several is `400 filter[cluster] "…" resolves to N
+    clusters; this surface returns one cluster — pass a cluster UUID or a
+    narrower alias`;
+  * `exclude[cluster]` subtracts the identity, and a request that resolves to
+    nothing readable keeps the route's empty shape — `200` with
+    `instance_types: []` — never a `400`, so the route does not disclose
+    whether the cluster exists.
+
+  A node-only identity holds no cluster-grain grant and reads the same empty
+  shape (#1119).
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+}
