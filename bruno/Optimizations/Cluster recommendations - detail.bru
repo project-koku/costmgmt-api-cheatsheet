@@ -1,0 +1,32 @@
+meta {
+  name: Cluster recommendations - detail
+  type: http
+  seq: 249
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/clusters/{{cluster}}?namespaces_limit=10&filter[engine]=cost&filter[term]=medium
+  body: none
+  auth: inherit
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+}
+
+vars:pre-request {
+  cluster: prod-east
+}
+
+docs {
+  The cluster list row plus by_plugin (container/gpu/node/pvc/snapshot/vm), by_status (namespaces and recommendations) and the cluster's namespaces.
+
+  :cluster accepts a UUID or an alias: zero matches is 404, several is the shared ambiguous 400.
+
+  namespaces[] is the same rows GET .../namespaces?filter[cluster]=<uuid> serves, top namespaces_limit (default 10, cap 1000) by estimated monthly savings; namespaces_total is the whole filtered count. filter[project], filter[idle_state], filter[category] and tag filters narrow this slice only. Deep paging stays on the namespace list; this body has no second cursor.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

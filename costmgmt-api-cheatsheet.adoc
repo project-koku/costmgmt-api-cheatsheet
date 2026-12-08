@@ -1383,6 +1383,68 @@ GET /api/cost-management/v1/recommendations/openshift/namespaces/{recommendation
 
 History `filter[term]` values: `short_term`, `medium_term`, `long_term`. `filter[engine]`: `cost` or `performance`.
 
+=== Cluster recommendations (list and detail)
+
+One row per cluster, so a fleet view does not have to join the container, node,
+PVC, snapshot and VM lists by hand. The savings column equals
+`savings-summary`'s `by_cluster[].estimated_monthly_savings` for the same
+`engine`, `term` and stale filter: both sum the same five stored plugin costs.
+
+----
+GET /api/cost-management/v1/recommendations/openshift/clusters
+GET /api/cost-management/v1/recommendations/openshift/clusters?limit=50&offset=0
+GET /api/cost-management/v1/recommendations/openshift/clusters?order_by[estimated_monthly_savings]=desc
+GET /api/cost-management/v1/recommendations/openshift/clusters?filter[engine]=performance&filter[term]=short
+GET /api/cost-management/v1/recommendations/openshift/clusters?filter[stale]=only
+GET /api/cost-management/v1/recommendations/openshift/clusters?filter[idle_state]=idle,zombie
+GET /api/cost-management/v1/recommendations/openshift/clusters?filter[category]=undersized&filter[tag:environment]=production
+GET /api/cost-management/v1/recommendations/openshift/clusters?format=csv
+GET /api/cost-management/v1/recommendations/openshift/clusters/{cluster}
+GET /api/cost-management/v1/recommendations/openshift/clusters/prod-east?namespaces_limit=25
+----
+
+List row fields: `cluster_uuid`, `cluster_alias`, `last_reported`,
+`recommendation_count`, `stale_count`, `idle_state`, `category`,
+`no_cost_count`, `has_cost_data`, `estimated_monthly_savings` (`{value, units}`).
+
+Filters:
+
+* `filter[engine]` — `cost` (default) or `performance`; single-valued, like the fleet rollup.
+* `filter[term]` — `short`, `medium`, `long` (or `_term` spellings); single-valued.
+* `filter[stale]` — `false` (default, fresh only), `true` (both), `only`. Counts and
+  savings follow it; `stale_count` always reports the cluster's stale container rows.
+* `filter[idle_state]` / `filter[category]` — narrow the cluster set to the rolled-up value.
+* `filter[tag:<key>]` — a cluster matches when any of its containers carries the tag.
+* Every cluster spelling: `filter[cluster]`, `filter[exact:cluster]`, `exclude[cluster]`,
+  and repeated values (union / whole alias / subtract).
+
+`idle_state` and `category` roll up the cluster's namespaces: the value most namespaces
+carry, ties broken `zombie > idle > active` and
+`zombie > idle > undersized > oversized > optimized`. No namespaces reads
+`"active"` / `""`.
+
+Sorting (`order_by` + `order_how`, or `order_by[<field>]=asc|desc`):
+
+* `cluster` (alias; default `asc`), `estimated_monthly_savings`, `stale`,
+  `idle_state`, `category`, `no_cost`, `last_reported`.
+* Ties always break on `cluster_uuid` ascending, so a page boundary is deterministic.
+* Paging: `limit` (default 100, cap 1000), `offset`, or the opaque `after` cursor from
+  `meta.next_cursor`. A cursor from a changed `order_by` restarts at page 1.
+
+Detail (`:cluster` is a UUID or an alias; zero matches is `404`, several is the shared
+ambiguous `400`) returns the same row plus:
+
+* `by_plugin` — `container`, `gpu` (always zero; see `gpu_savings_note`), `node`,
+  `pvc`, `snapshot`, `vm`.
+* `by_status` — `{"namespaces": {"active","idle","zombie"},
+  "recommendations": {"total","stale","no_cost"}}`.
+* `namespaces[]` and `namespaces_total` — the same rows
+  `GET .../namespaces?filter[cluster]=<uuid>` serves, top `namespaces_limit` (default 10)
+  by estimated monthly savings. `filter[project]` (or `filter[namespace]`),
+  `filter[idle_state]`, `filter[category]` and tag filters narrow this slice only; the
+  cluster scalars stay the `engine`/`term`/stale projection. Deep paging stays on the
+  namespace list — the detail body has no second cursor.
+
 === GPU recommendations hub (summary)
 
 Lightweight counts plus absolute links to the time-slicing and MIG listing endpoints:

@@ -1,0 +1,30 @@
+meta {
+  name: Cluster recommendations - list
+  type: http
+  seq: 248
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/clusters?order_by[estimated_monthly_savings]=desc&filter[engine]=cost&filter[term]=medium&limit=20&offset=0
+  body: none
+  auth: inherit
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+}
+
+docs {
+  One row per readable cluster: counts, rolled-up idle_state/category, last_reported and estimated_monthly_savings.
+
+  estimated_monthly_savings equals savings-summary by_cluster[].estimated_monthly_savings for the same engine, term and stale filter.
+
+  Filters: filter[engine] (cost|performance), filter[term] (short|medium|long), filter[stale] (false|true|only), filter[idle_state], filter[category], filter[tag:<key>], and every cluster spelling (filter[cluster], filter[exact:cluster], exclude[cluster], repeats).
+
+  order_by keys: cluster (default asc), estimated_monthly_savings, stale, idle_state, category, no_cost, last_reported. Ties break on cluster_uuid asc. Paging: limit/offset or after=<meta.next_cursor>; format=csv streams one row per cluster.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

@@ -236,6 +236,7 @@ summary { cursor: pointer; font-weight: 500; }
 <li><a href="#_fleet_summary">Fleet summary</a></li>
 <li><a href="#_container_recommendations">Container recommendations</a></li>
 <li><a href="#_namespace_recommendations">Namespace recommendations</a></li>
+<li><a href="#_cluster_recommendations_list_and_detail">Cluster recommendations (list and detail)</a></li>
 <li><a href="#_gpu_recommendations_hub_summary">GPU recommendations hub (summary)</a></li>
 <li><a href="#_node_cpumemory_utilization_recommendations">Node CPU/memory utilization recommendations</a></li>
 <li><a href="#_machineset_aggregation_recommendations">MachineSet aggregation recommendations</a></li>
@@ -2285,6 +2286,109 @@ GET /api/cost-management/v1/recommendations/openshift/namespaces/{recommendation
 </div>
 <div class="paragraph">
 <p>History <code>filter[term]</code> values: <code>short_term</code>, <code>medium_term</code>, <code>long_term</code>. <code>filter[engine]</code>: <code>cost</code> or <code>performance</code>.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_cluster_recommendations_list_and_detail">Cluster recommendations (list and detail)</h3>
+<div class="paragraph">
+<p>One row per cluster, so a fleet view does not have to join the container, node,
+PVC, snapshot and VM lists by hand. The savings column equals
+<code>savings-summary&#8217;s `by_cluster[].estimated_monthly_savings</code> for the same
+<code>engine</code>, <code>term</code> and stale filter: both sum the same five stored plugin costs.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>GET /api/cost-management/v1/recommendations/openshift/clusters
+GET /api/cost-management/v1/recommendations/openshift/clusters?limit=50&amp;offset=0
+GET /api/cost-management/v1/recommendations/openshift/clusters?order_by[estimated_monthly_savings]=desc
+GET /api/cost-management/v1/recommendations/openshift/clusters?filter[engine]=performance&amp;filter[term]=short
+GET /api/cost-management/v1/recommendations/openshift/clusters?filter[stale]=only
+GET /api/cost-management/v1/recommendations/openshift/clusters?filter[idle_state]=idle,zombie
+GET /api/cost-management/v1/recommendations/openshift/clusters?filter[category]=undersized&amp;filter[tag:environment]=production
+GET /api/cost-management/v1/recommendations/openshift/clusters?format=csv
+GET /api/cost-management/v1/recommendations/openshift/clusters/{cluster}
+GET /api/cost-management/v1/recommendations/openshift/clusters/prod-east?namespaces_limit=25</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>List row fields: <code>cluster_uuid</code>, <code>cluster_alias</code>, <code>last_reported</code>,
+<code>recommendation_count</code>, <code>stale_count</code>, <code>idle_state</code>, <code>category</code>,
+<code>no_cost_count</code>, <code>has_cost_data</code>, <code>estimated_monthly_savings</code> (<code>{value, units}</code>).</p>
+</div>
+<div class="paragraph">
+<p>Filters:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>filter[engine]</code> — <code>cost</code> (default) or <code>performance</code>; single-valued, like the fleet rollup.</p>
+</li>
+<li>
+<p><code>filter[term]</code> — <code>short</code>, <code>medium</code>, <code>long</code> (or <code>_term</code> spellings); single-valued.</p>
+</li>
+<li>
+<p><code>filter[stale]</code> — <code>false</code> (default, fresh only), <code>true</code> (both), <code>only</code>. Counts and
+savings follow it; <code>stale_count</code> always reports the cluster&#8217;s stale container rows.</p>
+</li>
+<li>
+<p><code>filter[idle_state]</code> / <code>filter[category]</code> — narrow the cluster set to the rolled-up value.</p>
+</li>
+<li>
+<p><code>filter[tag:&lt;key&gt;]</code> — a cluster matches when any of its containers carries the tag.</p>
+</li>
+<li>
+<p>Every cluster spelling: <code>filter[cluster]</code>, <code>filter[exact:cluster]</code>, <code>exclude[cluster]</code>,
+and repeated values (union / whole alias / subtract).</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p><code>idle_state</code> and <code>category</code> roll up the cluster&#8217;s namespaces: the value most namespaces
+carry, ties broken <code>zombie &gt; idle &gt; active</code> and
+<code>zombie &gt; idle &gt; undersized &gt; oversized &gt; optimized</code>. No namespaces reads
+<code>"active"</code> / <code>""</code>.</p>
+</div>
+<div class="paragraph">
+<p>Sorting (<code>order_by</code> + <code>order_how</code>, or <code>order_by[&lt;field&gt;]=asc|desc</code>):</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>cluster</code> (alias; default <code>asc</code>), <code>estimated_monthly_savings</code>, <code>stale</code>,
+<code>idle_state</code>, <code>category</code>, <code>no_cost</code>, <code>last_reported</code>.</p>
+</li>
+<li>
+<p>Ties always break on <code>cluster_uuid</code> ascending, so a page boundary is deterministic.</p>
+</li>
+<li>
+<p>Paging: <code>limit</code> (default 100, cap 1000), <code>offset</code>, or the opaque <code>after</code> cursor from
+<code>meta.next_cursor</code>. A cursor from a changed <code>order_by</code> restarts at page 1.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>Detail (<code>:cluster</code> is a UUID or an alias; zero matches is <code>404</code>, several is the shared
+ambiguous <code>400</code>) returns the same row plus:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>by_plugin</code> — <code>container</code>, <code>gpu</code> (always zero; see <code>gpu_savings_note</code>), <code>node</code>,
+<code>pvc</code>, <code>snapshot</code>, <code>vm</code>.</p>
+</li>
+<li>
+<p><code>by_status</code> — <code>{"namespaces": {"active","idle","zombie"},
+"recommendations": {"total","stale","no_cost"}}</code>.</p>
+</li>
+<li>
+<p><code>namespaces[]</code> and <code>namespaces_total</code> — the same rows
+<code>GET &#8230;&#8203;/namespaces?filter[cluster]=&lt;uuid&gt;</code> serves, top <code>namespaces_limit</code> (default 10)
+by estimated monthly savings. <code>filter[project]</code> (or <code>filter[namespace]</code>),
+<code>filter[idle_state]</code>, <code>filter[category]</code> and tag filters narrow this slice only; the
+cluster scalars stay the <code>engine</code>/<code>term</code>/stale projection. Deep paging stays on the
+namespace list — the detail body has no second cursor.</p>
+</li>
+</ul>
 </div>
 </div>
 <div class="sect2">
@@ -5550,7 +5654,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-08 19:18:51 +0100
+Last updated 2026-12-08 20:12:37 +0100
 </div>
 </div>
 </body>
