@@ -2786,6 +2786,8 @@ PUT /api/cost-management/v1/recommendations/openshift/settings/vm/terms
 DELETE /api/cost-management/v1/recommendations/openshift/settings/vm/terms
 ----
 
+`PUT` creates or updates the terms named in the body and leaves omitted terms untouched, so a save that omits an administrator-locked term keeps its stored row; `DELETE` resets all three terms to defaults (see <<Recommendation term settings>>).
+
 Example GET response:
 
 [source,json]
@@ -2827,6 +2829,8 @@ GET /api/cost-management/v1/recommendations/openshift/settings/terms?recommendat
 PUT /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc|vm}
 DELETE /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc|vm}
 ----
+
+`PUT` creates or updates the terms named in the body; a term omitted from the body keeps its stored value. That is what lets a client save while one term is administrator-locked: naming a locked term answers `422` with `locked_terms`, so the client omits it and its stored window, `min_data_days` and decay survive until the lock is removed. `DELETE` resets every term for the org and type to plugin defaults. `/settings/vm/terms` behaves the same way.
 
 Required query parameter `recommendation_type` selects the plugin whose short/medium/long windows are read or updated. It accepts any plugin whose `GET /settings/capabilities` entry reports `supports_terms` — `container`, `namespace`, `node`, `gpu`, `pvc` and `vm`. The generic route reads and writes the same stored configuration as each plugin's dedicated settings route (for VM: `/settings/vm/terms`); VM keeps its own term vocabulary and defaults (`short_term`/`medium_term`/`long_term`, 7/15/30 days, `window_days` maximum 90). Use `GET /settings/capabilities` to see which types are enabled and support terms.
 
