@@ -5,14 +5,14 @@ meta {
 }
 
 get {
-  url: {{baseURL}}/recommendations/openshift/node/worker-0/hourly-utilization?cluster_uuid=CLUSTER_UUID&days=14
+  url: {{baseURL}}/recommendations/openshift/node/worker-0/hourly-utilization?cluster_uuid=CLUSTER_UUID&term=long_term
   body: none
   auth: inherit
 }
 
 params:query {
   cluster_uuid: CLUSTER_UUID
-  ~days: 14
+  ~term: long_term
 }
 
 headers {
@@ -27,8 +27,16 @@ docs {
   Path parameter: node name (e.g. worker-0).
 
   Required query: cluster_uuid (or filter[cluster]).
-  Optional query: days (default 14, max 90).
+  Optional query: term (short_term | medium_term | long_term), days (max 90).
 
+  The window is [today - days, today]. An explicit days wins; otherwise term sets
+  the width from its lookback (container family 1 / 7 / 15 days), floored at the
+  14-day default and capped at 90. An unknown term answers 400. When the anchored
+  window is empty and the node has older hourly rows, the window is re-anchored to
+  the node's newest report_date and meta.stale is true.
+
+  meta: count, days, window_start, window_end, latest_report_date (null when the
+  node has no hourly rows), stale.
   Each data point returns: report_date, hour (0–23), cpu_usage_p95_mc, mem_usage_p95_kib, sample_count, max_pod_count.
 }
 
@@ -40,4 +48,6 @@ settings {
 assert {
   res.status: eq 200
   res.body.meta.count: isNumber
+  res.body.meta.window_end: isString
+  res.body.meta.stale: isBoolean
 }

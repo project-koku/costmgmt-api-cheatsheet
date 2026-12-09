@@ -2680,14 +2680,18 @@ GET /api/cost-management/v1/recommendations/openshift/machinesets?filter[machine
 <div class="listingblock">
 <div class="content">
 <pre>GET /api/cost-management/v1/recommendations/openshift/node/{node-name}/hourly-utilization?cluster_uuid=CLUSTER_UUID
+GET /api/cost-management/v1/recommendations/openshift/node/{node-name}/hourly-utilization?cluster_uuid=CLUSTER_UUID&amp;term=long_term
 GET /api/cost-management/v1/recommendations/openshift/node/{node-name}/hourly-utilization?cluster_uuid=CLUSTER_UUID&amp;days=30</pre>
 </div>
 </div>
 <div class="paragraph">
-<p>Required: path parameter <code>node-name</code>, query parameter <code>cluster_uuid</code> (or <code>filter[cluster]</code>). Optional: <code>days</code> (default 14, max 90). The series carries no cluster column, so the filter must resolve to <strong>one</strong> readable cluster — an ambiguous alias answers <code>400</code> (see <a href="#cluster-filter">cluster filter</a>).</p>
+<p>Required: path parameter <code>node-name</code>, query parameter <code>cluster_uuid</code> (or <code>filter[cluster]</code>). Optional: <code>term</code> (<code>short_term</code> / <code>medium_term</code> / <code>long_term</code>) and <code>days</code> (max 90). The series carries no cluster column, so the filter must resolve to <strong>one</strong> readable cluster — an ambiguous alias answers <code>400</code> (see <a href="#cluster-filter">cluster filter</a>).</p>
 </div>
 <div class="paragraph">
-<p>Each data point returns <code>report_date</code>, <code>hour</code> (0–23), <code>cpu_usage_p95_mc</code>, <code>mem_usage_p95_kib</code>, <code>sample_count</code>, <code>max_pod_count</code>. Data is stored in <code>hourly_node_digests</code>; retention controlled by <code>ROS_HOURLY_NODE_DIGESTS_RETENTION_DAYS</code> (default 90).</p>
+<p>The window is <code>[today - days, today]</code>. An explicit <code>days</code> wins; otherwise <code>term</code> sets the width from its lookback (container family: 1 / 7 / 15 days), floored at the heatmap&#8217;s 14-day default and capped at 90. An unknown <code>term</code> is a <code>400</code>. When the anchored window is empty and the node has older hourly rows, the same-width window is re-anchored to the node&#8217;s newest <code>report_date</code> instead of returning an empty series.</p>
+</div>
+<div class="paragraph">
+<p><code>meta</code> returns <code>count</code>, <code>days</code>, <code>window_start</code>, <code>window_end</code>, <code>latest_report_date</code> (<code>null</code> when the node has no hourly rows) and <code>stale</code> (true when the window was re-anchored). Each data point returns <code>report_date</code>, <code>hour</code> (0–23), <code>cpu_usage_p95_mc</code>, <code>mem_usage_p95_kib</code>, <code>sample_count</code>, <code>max_pod_count</code>. Data is stored in <code>hourly_node_digests</code>; retention controlled by <code>ROS_HOURLY_NODE_DIGESTS_RETENTION_DAYS</code> (default 90).</p>
 </div>
 </div>
 </div>
@@ -3996,14 +4000,18 @@ GET /api/cost-management/v1/recommendations/openshift/vms/{vm_name}/history?clus
 <div class="listingblock">
 <div class="content">
 <pre>GET /api/cost-management/v1/recommendations/openshift/vm/hourly-activity?cluster_uuid=CLUSTER_UUID&amp;vm_name=my-vm&amp;namespace=my-namespace
+GET /api/cost-management/v1/recommendations/openshift/vm/hourly-activity?cluster_uuid=CLUSTER_UUID&amp;vm_name=my-vm&amp;namespace=my-namespace&amp;term=long_term
 GET /api/cost-management/v1/recommendations/openshift/vm/hourly-activity?cluster_uuid=CLUSTER_UUID&amp;vm_name=my-vm&amp;namespace=my-namespace&amp;days=30</pre>
 </div>
 </div>
 <div class="paragraph">
-<p>Required: <code>cluster_uuid</code> (or <code>filter[cluster]</code>), <code>vm_name</code>, <code>namespace</code>. Optional: <code>days</code> (default 14, max 90).</p>
+<p>Required: <code>cluster_uuid</code> (or <code>filter[cluster]</code>), <code>vm_name</code>, <code>namespace</code>. Optional: <code>term</code> (<code>short_term</code> / <code>medium_term</code> / <code>long_term</code>) and <code>days</code> (max 90).</p>
 </div>
 <div class="paragraph">
-<p>Each data point returns <code>report_date</code>, <code>hour</code> (0–23), <code>cpu_usage_p95_mc</code>, <code>mem_usage_p95_kib</code>, <code>sample_count</code>, <code>disk_read_iops_p95</code>, <code>disk_write_iops_p95</code>. Data is stored in <code>hourly_vm_digests</code>; retention controlled by <code>ROS_HOURLY_VM_DIGESTS_RETENTION_DAYS</code> (default 90).</p>
+<p>The window is <code>[today - days, today]</code>. An explicit <code>days</code> wins; otherwise <code>term</code> sets the width from its lookback (VM plugin: 7 / 15 / 30 days), floored at the heatmap&#8217;s 14-day default and capped at 90. An unknown <code>term</code> is a <code>400</code>. When the anchored window is empty and the VM has older hourly rows, the same-width window is re-anchored to the VM&#8217;s newest <code>report_date</code> instead of returning an empty series.</p>
+</div>
+<div class="paragraph">
+<p><code>meta</code> returns <code>count</code>, <code>days</code>, <code>window_start</code>, <code>window_end</code>, <code>latest_report_date</code> (<code>null</code> when the VM has no hourly rows) and <code>stale</code> (true when the window was re-anchored). Each data point returns <code>report_date</code>, <code>hour</code> (0–23), <code>cpu_usage_p95_mc</code>, <code>mem_usage_p95_kib</code>, <code>sample_count</code>, <code>disk_read_iops_p95</code>, <code>disk_write_iops_p95</code>. Data is stored in <code>hourly_vm_digests</code>; retention controlled by <code>ROS_HOURLY_VM_DIGESTS_RETENTION_DAYS</code> (default 90).</p>
 </div>
 </div>
 <div class="sect3">
@@ -5660,7 +5668,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-08 21:59:15 +0100
+Last updated 2026-12-09 00:59:48 +0100
 </div>
 </div>
 </body>
