@@ -590,10 +590,12 @@ the owning plugin is enabled. Paths below are under
 | `ROS_HOURLY_VM_DIGESTS_ENABLED` | `/vm/hourly-activity` |
 
 Each of those operations carries `x-requires-config: [<switch>, …]` in
-`openapi.json`, naming every switch it needs. `GET /openapi.json` omits a path
-when one of its switches is off, so a generated client never treats it as
-available; a request that still arrives answers the documented `404` and names
-the environment variable, rather than the server's default not-found page:
+`openapi.json`, naming every switch it needs. The document is served at
+`GET /api/cost-management/v1/recommendations/openshift/openapi.json` (pre-auth);
+that copy omits a path when one of its switches is off, so a generated client
+never treats it as available, and a request that still arrives answers the
+documented `404` naming the environment variable, rather than the server's
+default not-found page:
 
 ----
 GET /api/cost-management/v1/recommendations/openshift/node/<node>/hourly-utilization

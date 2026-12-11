@@ -1088,10 +1088,12 @@ the owning plugin is enabled. Paths below are under
 </div>
 <div class="paragraph">
 <p>Each of those operations carries <code>x-requires-config: [&lt;switch&gt;, …]</code> in
-<code>openapi.json</code>, naming every switch it needs. <code>GET /openapi.json</code> omits a path
-when one of its switches is off, so a generated client never treats it as
-available; a request that still arrives answers the documented <code>404</code> and names
-the environment variable, rather than the server&#8217;s default not-found page:</p>
+<code>openapi.json</code>, naming every switch it needs. The document is served at
+<code>GET /api/cost-management/v1/recommendations/openshift/openapi.json</code> (pre-auth);
+that copy omits a path when one of its switches is off, so a generated client
+never treats it as available, and a request that still arrives answers the
+documented <code>404</code> naming the environment variable, rather than the server&#8217;s
+default not-found page:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -5712,7 +5714,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-11 06:39:17 +0100
+Last updated 2026-12-12 00:27:27 +0100
 </div>
 </div>
 </body>
