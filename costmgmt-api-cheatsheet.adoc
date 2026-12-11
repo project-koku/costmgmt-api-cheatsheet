@@ -577,6 +577,42 @@ it, and the handlers read it as the same exact filter. Authorization runs first:
 an unauthenticated or unentitled caller still sees `403`, never this list of
 keys.
 
+=== A feature-switched path answers `404`, and the served spec omits it
+
+Some Optimizations paths exist only while a deployment switch is on, even when
+the owning plugin is enabled. Paths below are under
+`/api/cost-management/v1/recommendations/openshift/`:
+
+| Switch | Paths it adds |
+|---|---|
+| `ROS_VISUAL_INSIGHTS_ENABLED` | `/fleet-heatmap`, `/containers/{recommendation-id}/oom-timeline`, `/quota/{quota-id}/trend`, `/node/{node-id}/hourly-utilization`, `/snapshots/age-distribution`, `/snapshots/cost-by-type`, `/vm/hourly-activity` |
+| `ROS_HOURLY_NODE_DIGESTS_ENABLED` | `/node/{node-id}/hourly-utilization` |
+| `ROS_HOURLY_VM_DIGESTS_ENABLED` | `/vm/hourly-activity` |
+
+Each of those operations carries `x-requires-config: [<switch>, …]` in
+`openapi.json`, naming every switch it needs. `GET /openapi.json` omits a path
+when one of its switches is off, so a generated client never treats it as
+available; a request that still arrives answers the documented `404` and names
+the environment variable, rather than the server's default not-found page:
+
+----
+GET /api/cost-management/v1/recommendations/openshift/node/<node>/hourly-utilization
+----
+
+----
+HTTP/1.1 404 Not Found
+
+{
+  "message": "feature disabled: this path requires ROS_VISUAL_INSIGHTS_ENABLED=true and ROS_HOURLY_NODE_DIGESTS_ENABLED=true",
+  "status": "not_found"
+}
+----
+
+A disabled **plugin** answers a different message (`plugin '<name>' is not
+enabled`) on the same `404` body; both are the `ErrorResponse` schema. Note that
+`fleet-heatmap`, `oom-timeline` and `quota/<id>/trend` are native-engine
+surfaces, so they are absent in Kruize mode for that reason as well.
+
 === Notification codes (reference)
 
 Machine-readable catalog of all notification codes (no auth required). Optional `filter[plugin]` for `container`, `namespace`, `node`, `gpu`, `pvc`, `snapshot`, `vm`, `quota`, or `cluster-quota`.

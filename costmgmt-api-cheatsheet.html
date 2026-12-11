@@ -232,6 +232,7 @@ summary { cursor: pointer; font-weight: 500; }
 <li><a href="#cluster-filter">Cluster filter: one rule on every Optimizations surface</a></li>
 <li><a href="#rbac-grant-grain">RBAC grant grain: what <code>openshift.node</code> alone unlocks</a></li>
 <li><a href="#unsupported-query-keys">Unsupported query keys answer <code>400</code>, not an empty page</a></li>
+<li><a href="#_a_feature_switched_path_answers_404_and_the_served_spec_omits_it">A feature-switched path answers <code>404</code>, and the served spec omits it</a></li>
 <li><a href="#_notification_codes_reference">Notification codes (reference)</a></li>
 <li><a href="#_fleet_summary">Fleet summary</a></li>
 <li><a href="#_container_recommendations">Container recommendations</a></li>
@@ -1069,6 +1070,49 @@ spelling is one of those bare top-level parameters: the gate does not validate
 it, and the handlers read it as the same exact filter. Authorization runs first:
 an unauthenticated or unentitled caller still sees <code>403</code>, never this list of
 keys.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_a_feature_switched_path_answers_404_and_the_served_spec_omits_it">A feature-switched path answers <code>404</code>, and the served spec omits it</h3>
+<div class="paragraph">
+<p>Some Optimizations paths exist only while a deployment switch is on, even when
+the owning plugin is enabled. Paths below are under
+<code>/api/cost-management/v1/recommendations/openshift/</code>:</p>
+</div>
+<div class="paragraph">
+<p>| Switch | Paths it adds |
+|---|---|
+| <code>ROS_VISUAL_INSIGHTS_ENABLED</code> | <code>/fleet-heatmap</code>, <code>/containers/{recommendation-id}/oom-timeline</code>, <code>/quota/{quota-id}/trend</code>, <code>/node/{node-id}/hourly-utilization</code>, <code>/snapshots/age-distribution</code>, <code>/snapshots/cost-by-type</code>, <code>/vm/hourly-activity</code> |
+| <code>ROS_HOURLY_NODE_DIGESTS_ENABLED</code> | <code>/node/{node-id}/hourly-utilization</code> |
+| <code>ROS_HOURLY_VM_DIGESTS_ENABLED</code> | <code>/vm/hourly-activity</code> |</p>
+</div>
+<div class="paragraph">
+<p>Each of those operations carries <code>x-requires-config: [&lt;switch&gt;, …]</code> in
+<code>openapi.json</code>, naming every switch it needs. <code>GET /openapi.json</code> omits a path
+when one of its switches is off, so a generated client never treats it as
+available; a request that still arrives answers the documented <code>404</code> and names
+the environment variable, rather than the server&#8217;s default not-found page:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>GET /api/cost-management/v1/recommendations/openshift/node/&lt;node&gt;/hourly-utilization</pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>HTTP/1.1 404 Not Found
+
+{
+  "message": "feature disabled: this path requires ROS_VISUAL_INSIGHTS_ENABLED=true and ROS_HOURLY_NODE_DIGESTS_ENABLED=true",
+  "status": "not_found"
+}</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>A disabled <strong>plugin</strong> answers a different message (<code>plugin '&lt;name&gt;' is not
+enabled</code>) on the same <code>404</code> body; both are the <code>ErrorResponse</code> schema. Note that
+<code>fleet-heatmap</code>, <code>oom-timeline</code> and <code>quota/&lt;id&gt;/trend</code> are native-engine
+surfaces, so they are absent in Kruize mode for that reason as well.</p>
 </div>
 </div>
 <div class="sect2">
@@ -5668,7 +5712,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-09 08:49:09 +0100
+Last updated 2026-12-11 06:39:17 +0100
 </div>
 </div>
 </body>
