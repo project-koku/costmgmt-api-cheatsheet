@@ -233,6 +233,7 @@ summary { cursor: pointer; font-weight: 500; }
 <li><a href="#rbac-grant-grain">RBAC grant grain: what <code>openshift.node</code> alone unlocks</a></li>
 <li><a href="#unsupported-query-keys">Unsupported query keys answer <code>400</code>, not an empty page</a></li>
 <li><a href="#_a_feature_switched_path_answers_404_and_the_served_spec_omits_it">A feature-switched path answers <code>404</code>, and the served spec omits it</a></li>
+<li><a href="#status-code-contract">What each failure class answers</a></li>
 <li><a href="#_notification_codes_reference">Notification codes (reference)</a></li>
 <li><a href="#_fleet_summary">Fleet summary</a></li>
 <li><a href="#_container_recommendations">Container recommendations</a></li>
@@ -1115,6 +1116,43 @@ default not-found page:</p>
 enabled</code>) on the same <code>404</code> body; both are the <code>ErrorResponse</code> schema. Note that
 <code>fleet-heatmap</code>, <code>oom-timeline</code> and <code>quota/&lt;id&gt;/trend</code> are native-engine
 surfaces, so they are absent in Kruize mode for that reason as well.</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="status-code-contract">What each failure class answers</h3>
+<div class="paragraph">
+<p>Every Optimizations operation carries the same status-code vocabulary, and the
+code names the layer that refused — so a client can branch on the number
+instead of parsing <code>message</code>:</p>
+</div>
+<div class="paragraph">
+<p>| Code | Layer that answers it | Meaning |
+|---|---|---|
+| <code>400</code> | handler / query gate | The request was read and refused: an invalid or ambiguous filter value, an unknown bracket key (see above), a malformed body. |
+| <code>401</code> | identity middleware | <code>x-rh-identity</code> is missing or does not decode. |
+| <code>403</code> | entitlement / RBAC | The identity is unentitled, or holds no grant covering the resource. |
+| <code>404</code> | handler | The row, cluster or object is unknown or not visible to the caller — or the path is feature-switched or plugin-disabled (see above). |
+| <code>406</code> | handler | <code>/namespaces</code>, <code>/namespace</code> and <code>/openshift/namespace/recommendations</code> only: the namespace list has no CSV rendering, so <code>format=csv</code> (or <code>Accept: text/csv</code>) is refused. |
+| <code>422</code> | handler | <code>PUT /settings/terms</code> and <code>PUT /settings/vm/terms</code>: a term named in the body is locked by an administrator environment variable. |
+| <code>429</code> | rate limiter | Too many requests. |
+| <code>500</code> | handler | A defect or an internal invariant — not a dependency. <code>/vm</code> answers it when the pagination cursor cannot be built; <code>/instance-types</code> when a resolved cluster id is not a UUID. |
+| <code>503</code> | handler | The store behind the read is unavailable — the connection is down, the query failed, or the pool was nil at entry. Retryable. The body names the cause: <code>unable to fetch records from database</code> on most reads, <code>database connection unavailable</code> where the handler checks the pool first, and the driver error on <code>/instance-types</code>. |</p>
+</div>
+<div class="paragraph">
+<p>The <code>500</code>/<code>503</code> split is deliberate and matches Cost Management upstream. A
+database that cannot be reached is a <strong>dependency</strong> failure, and Koku says so
+in its own codes — <code>424 Failed Dependency</code> from middleware when the connection
+drops, <code>503</code> when a settings read fails — never a bare <code>500</code>, which tells the
+caller "you sent something I could not handle" when the truth is "I could not
+reach my database". Every Optimizations read follows that reading: 69 operations
+answer <code>503</code> for a failed read, and only the two genuine handler defects above
+keep <code>500</code>.</p>
+</div>
+<div class="paragraph">
+<p><code>openapi.json</code> documents each operation&#8217;s set, and a repository test
+(<code>internal/api/openapi_status_codes_test.go</code>) fails when a handler can answer a
+code its operation omits, or an operation lists a code no handler path and no
+middleware produces — so the document cannot drift from the code again.</p>
 </div>
 </div>
 <div class="sect2">
@@ -5714,7 +5752,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-12 10:18:34 +0100
+Last updated 2026-12-12 14:09:16 +0100
 </div>
 </div>
 </body>

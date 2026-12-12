@@ -615,6 +615,39 @@ enabled`) on the same `404` body; both are the `ErrorResponse` schema. Note that
 `fleet-heatmap`, `oom-timeline` and `quota/<id>/trend` are native-engine
 surfaces, so they are absent in Kruize mode for that reason as well.
 
+[[status-code-contract]]
+=== What each failure class answers
+
+Every Optimizations operation carries the same status-code vocabulary, and the
+code names the layer that refused — so a client can branch on the number
+instead of parsing `message`:
+
+| Code | Layer that answers it | Meaning |
+|---|---|---|
+| `400` | handler / query gate | The request was read and refused: an invalid or ambiguous filter value, an unknown bracket key (see above), a malformed body. |
+| `401` | identity middleware | `x-rh-identity` is missing or does not decode. |
+| `403` | entitlement / RBAC | The identity is unentitled, or holds no grant covering the resource. |
+| `404` | handler | The row, cluster or object is unknown or not visible to the caller — or the path is feature-switched or plugin-disabled (see above). |
+| `406` | handler | `/namespaces`, `/namespace` and `/openshift/namespace/recommendations` only: the namespace list has no CSV rendering, so `format=csv` (or `Accept: text/csv`) is refused. |
+| `422` | handler | `PUT /settings/terms` and `PUT /settings/vm/terms`: a term named in the body is locked by an administrator environment variable. |
+| `429` | rate limiter | Too many requests. |
+| `500` | handler | A defect or an internal invariant — not a dependency. `/vm` answers it when the pagination cursor cannot be built; `/instance-types` when a resolved cluster id is not a UUID. |
+| `503` | handler | The store behind the read is unavailable — the connection is down, the query failed, or the pool was nil at entry. Retryable. The body names the cause: `unable to fetch records from database` on most reads, `database connection unavailable` where the handler checks the pool first, and the driver error on `/instance-types`. |
+
+The `500`/`503` split is deliberate and matches Cost Management upstream. A
+database that cannot be reached is a **dependency** failure, and Koku says so
+in its own codes — `424 Failed Dependency` from middleware when the connection
+drops, `503` when a settings read fails — never a bare `500`, which tells the
+caller "you sent something I could not handle" when the truth is "I could not
+reach my database". Every Optimizations read follows that reading: 69 operations
+answer `503` for a failed read, and only the two genuine handler defects above
+keep `500`.
+
+`openapi.json` documents each operation's set, and a repository test
+(`internal/api/openapi_status_codes_test.go`) fails when a handler can answer a
+code its operation omits, or an operation lists a code no handler path and no
+middleware produces — so the document cannot drift from the code again.
+
 === Notification codes (reference)
 
 Machine-readable catalog of all notification codes (no auth required). Optional `filter[plugin]` for `container`, `namespace`, `node`, `gpu`, `pvc`, `snapshot`, `vm`, `quota`, or `cluster-quota`.

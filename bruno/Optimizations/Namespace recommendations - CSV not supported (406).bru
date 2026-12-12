@@ -1,0 +1,41 @@
+meta {
+  name: Namespace recommendations - CSV not supported (406)
+  type: http
+  seq: 250
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/namespaces?format=csv&limit=10
+  body: none
+  auth: inherit
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+}
+
+params:query {
+  format: csv
+  limit: 10
+}
+
+docs {
+  The namespace list is the one Optimizations family with no CSV rendering. Asking for it answers 406 instead of a 200 carrying a JSON body the caller did not ask for, or an empty file.
+
+  Applies to all three aliases: /namespaces, /namespace and /openshift/namespace/recommendations.
+
+  Message: CSV format is not supported. Please use application/json
+
+  Every other Optimizations surface honours format=csv or Accept: text/csv; see the CSV export requests in this folder.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 406
+  res.body.status: eq error
+  res.body.message: contains CSV format is not supported
+}
