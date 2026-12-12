@@ -1,0 +1,28 @@
+meta {
+  name: GET Settings Terms - VM
+  type: http
+  seq: 14
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/settings/terms?recommendation_type=vm
+  body: none
+  auth: inherit
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+}
+
+docs {
+  Generic term route for the vm plugin. The served OpenAPI document lists only enabled TermProvider plugins in recommendation_type, so vm is absent from that enum — and this request answers 400 — when ROS_DISABLED_PLUGINS=vm.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+}

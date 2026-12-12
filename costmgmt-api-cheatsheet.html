@@ -1607,7 +1607,7 @@ GET /api/cost-management/v1/recommendations/openshift/?filter[engine]=performanc
 </div>
 </div>
 <div class="paragraph">
-<p>Valid values: <code>short_term</code>, <code>medium_term</code>, <code>long_term</code></p>
+<p>Valid values: <code>short</code>, <code>medium</code>, <code>long</code> and <code>short_term</code>, <code>medium_term</code>, <code>long_term</code> — the two spellings name the same three windows, and every term filter accepts either (case-insensitively). The served OpenAPI document lists all six on every operation that takes a term.</p>
 </div>
 <div class="paragraph">
 <p>Legacy flat parameter <code>?term=short</code> is also accepted. The response <code>recommendation_terms</code> object will only contain the selected term.</p>
@@ -4529,7 +4529,7 @@ DELETE /api/cost-management/v1/recommendations/openshift/settings/terms?recommen
 <p><code>PUT</code> creates or updates the terms named in the body; a term omitted from the body keeps its stored value. That is what lets a client save while one term is administrator-locked: naming a locked term answers <code>422</code> with <code>locked_terms</code>, so the client omits it and its stored window, <code>min_data_days</code> and decay survive until the lock is removed. <code>DELETE</code> resets every term for the org and type to plugin defaults. <code>/settings/vm/terms</code> behaves the same way.</p>
 </div>
 <div class="paragraph">
-<p>Required query parameter <code>recommendation_type</code> selects the plugin whose short/medium/long windows are read or updated. It accepts any plugin whose <code>GET /settings/capabilities</code> entry reports <code>supports_terms</code> — <code>container</code>, <code>namespace</code>, <code>node</code>, <code>gpu</code>, <code>pvc</code> and <code>vm</code>. The generic route reads and writes the same stored configuration as each plugin&#8217;s dedicated settings route (for VM: <code>/settings/vm/terms</code>); VM keeps its own term vocabulary and defaults (<code>short_term</code>/<code>medium_term</code>/<code>long_term</code>, 7/15/30 days, <code>window_days</code> maximum 90). Use <code>GET /settings/capabilities</code> to see which types are enabled and support terms.</p>
+<p>Required query parameter <code>recommendation_type</code> selects the plugin whose short/medium/long windows are read or updated. It accepts any plugin whose <code>GET /settings/capabilities</code> entry reports <code>supports_terms</code> — <code>container</code>, <code>namespace</code>, <code>node</code>, <code>gpu</code>, <code>pvc</code> and <code>vm</code>. The served OpenAPI document narrows this parameter&#8217;s enum to the enabled plugins implementing the term trait (<code>x-plugin-enum</code>), so a generated client offers only names that answer <code>200</code>; a disabled plugin&#8217;s name is the documented <code>400</code> (<code>recommendation_type must be a plugin that supports terms</code>). The generic route reads and writes the same stored configuration as each plugin&#8217;s dedicated settings route (for VM: <code>/settings/vm/terms</code>); VM keeps its own term vocabulary and defaults (<code>short_term</code>/<code>medium_term</code>/<code>long_term</code>, 7/15/30 days, <code>window_days</code> maximum 90). Use <code>GET /settings/capabilities</code> to see which types are enabled and support terms.</p>
 </div>
 </div>
 <div class="sect2">
@@ -5714,7 +5714,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-12 00:27:27 +0100
+Last updated 2026-12-12 00:52:45 +0100
 </div>
 </div>
 </body>

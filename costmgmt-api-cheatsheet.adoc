@@ -954,7 +954,7 @@ Limit results to a specific recommendation term. When omitted, all terms are ret
 GET /api/cost-management/v1/recommendations/openshift/?filter[term]=medium_term
 ----
 
-Valid values: `short_term`, `medium_term`, `long_term`
+Valid values: `short`, `medium`, `long` and `short_term`, `medium_term`, `long_term` — the two spellings name the same three windows, and every term filter accepts either (case-insensitively). The served OpenAPI document lists all six on every operation that takes a term.
 
 Legacy flat parameter `?term=short` is also accepted. The response `recommendation_terms` object will only contain the selected term.
 
@@ -2876,7 +2876,7 @@ DELETE /api/cost-management/v1/recommendations/openshift/settings/terms?recommen
 
 `PUT` creates or updates the terms named in the body; a term omitted from the body keeps its stored value. That is what lets a client save while one term is administrator-locked: naming a locked term answers `422` with `locked_terms`, so the client omits it and its stored window, `min_data_days` and decay survive until the lock is removed. `DELETE` resets every term for the org and type to plugin defaults. `/settings/vm/terms` behaves the same way.
 
-Required query parameter `recommendation_type` selects the plugin whose short/medium/long windows are read or updated. It accepts any plugin whose `GET /settings/capabilities` entry reports `supports_terms` — `container`, `namespace`, `node`, `gpu`, `pvc` and `vm`. The generic route reads and writes the same stored configuration as each plugin's dedicated settings route (for VM: `/settings/vm/terms`); VM keeps its own term vocabulary and defaults (`short_term`/`medium_term`/`long_term`, 7/15/30 days, `window_days` maximum 90). Use `GET /settings/capabilities` to see which types are enabled and support terms.
+Required query parameter `recommendation_type` selects the plugin whose short/medium/long windows are read or updated. It accepts any plugin whose `GET /settings/capabilities` entry reports `supports_terms` — `container`, `namespace`, `node`, `gpu`, `pvc` and `vm`. The served OpenAPI document narrows this parameter's enum to the enabled plugins implementing the term trait (`x-plugin-enum`), so a generated client offers only names that answer `200`; a disabled plugin's name is the documented `400` (`recommendation_type must be a plugin that supports terms`). The generic route reads and writes the same stored configuration as each plugin's dedicated settings route (for VM: `/settings/vm/terms`); VM keeps its own term vocabulary and defaults (`short_term`/`medium_term`/`long_term`, 7/15/30 days, `window_days` maximum 90). Use `GET /settings/capabilities` to see which types are enabled and support terms.
 
 === Settings capabilities
 
