@@ -1,0 +1,60 @@
+meta {
+  name: Container recommendations - flat alias equivalence
+  type: http
+  seq: 251
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift?namespace={{project}}&limit=20&offset=0
+  body: none
+  auth: inherit
+}
+
+params:query {
+  namespace: {{project}}
+  limit: 20
+  offset: 0
+}
+
+vars:pre-request {
+  project: openshift-monitoring
+}
+
+docs {
+  The flat spelling `namespace` is the same request as `filter[namespace]` and
+  `filter[project]` — it is not a bare key the server ignores.
+
+  The published openapi.json lists the flat row as the "compatibility spelling of
+  `filter[project]`", and the bracket entry carries x-flat-aliases
+  [project, namespace]: the alias word filters, it does not merely parse.
+
+  Equivalent requests (identical data and meta; only links echo the query):
+    ?namespace=openshift-monitoring
+    ?filter[namespace]=openshift-monitoring
+    ?filter[project]=openshift-monitoring
+
+  The test below is the point of the request: if the flat word stopped reaching
+  the filter, the response would be the unfiltered set and the project assertion
+  would fail. In-repo, internal/api/flat_alias_equivalence_test.go pins the same
+  property for container, project, engine and gpu_model.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.body.meta.count: isNumber
+  res.body.data: isArray
+}
+
+tests {
+  test("every row belongs to the requested project", function() {
+    var wanted = bru.getVar("project");
+    for (var i = 0; i < res.body.data.length; i++) {
+      expect(res.body.data[i].project).to.equal(wanted);
+    }
+  });
+}

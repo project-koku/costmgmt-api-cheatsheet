@@ -577,6 +577,34 @@ it, and the handlers read it as the same exact filter. Authorization runs first:
 an unauthenticated or unentitled caller still sees `403`, never this list of
 keys.
 
+=== Two spellings, one filter: what the document lists and what answers
+
+A filter is canonical in its bracket spelling, and the same filter answers to a
+flat word. The published `openapi.json` lists both, so a generated client sees
+each one twice:
+
+----
+GET /api/cost-management/v1/recommendations/openshift?filter[cluster]=CLUSTER_UUID
+GET /api/cost-management/v1/recommendations/openshift?cluster=CLUSTER_UUID
+----
+
+The flat row is described as the *compatibility spelling of* the bracket filter:
+it is kept for clients written against the pre-bracket API, answers exactly the
+same request, and new client code should use the bracket form. Where the legacy
+word is a different word — `cluster_uuid` for `cluster`, `namespace` for
+`project`, `node_name` for `node` — the bracket entry carries
+`x-flat-aliases` naming every spelling the server binds for that filter, so a
+reader of the document learns `?namespace=…` works even though the row the
+operation lists is `project`.
+
+Both spellings are the same request, not merely similar ones: the served
+`data` and `meta` are identical for `container`, `project`, `engine` and
+`gpu_model` (only `links` differ, because they echo the query you sent), and a
+repository test (`internal/api/flat_alias_equivalence_test.go`) fails if a
+handler stops reading the flat word while the document still lists it. A key a
+route does not read keeps the silent-ignore behaviour below — the flat forms are
+read by the handlers, so they filter.
+
 === A feature-switched path answers `404`, and the served spec omits it
 
 Some Optimizations paths exist only while a deployment switch is on, even when
