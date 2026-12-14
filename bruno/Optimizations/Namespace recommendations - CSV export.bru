@@ -1,0 +1,40 @@
+meta {
+  name: Namespace recommendations - CSV export
+  type: http
+  seq: 250
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/namespaces?format=csv&limit=10
+  body: none
+  auth: inherit
+}
+
+params:query {
+  format: csv
+  limit: 10
+}
+
+headers {
+  Accept: text/csv
+  x-rh-identity: {{xRhIdentity}}
+}
+
+docs {
+  CSV export for namespace recommendations (one row per project × term × engine).
+
+  - `format=csv` returns `text/csv` with the namespace list columns (see OpenAPI `NativeNSCSVHeader`).
+  - Prefer `Accept: text/csv` for explicit content negotiation.
+  - Same filters and `order_by` as the JSON list; the export is capped at `ROS_RECORD_LIMIT_CSV` rows (default 1000).
+  - An empty page answers 200 with the header row, so an exporter can rely on the same status for every org. This request used to answer 406 whenever the list fell back to the legacy Kruize reader — that fallback is gone (#1169).
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: contains text/csv
+}

@@ -656,7 +656,6 @@ instead of parsing `message`:
 | `401` | identity middleware | `x-rh-identity` is missing or does not decode. |
 | `403` | entitlement / RBAC | The identity is unentitled, or holds no grant covering the resource. |
 | `404` | handler | The row, cluster or object is unknown or not visible to the caller — or the path is feature-switched or plugin-disabled (see above). |
-| `406` | handler | `/namespaces`, `/namespace` and `/openshift/namespace/recommendations` only: the namespace list has no CSV rendering, so `format=csv` (or `Accept: text/csv`) is refused. |
 | `422` | handler | `PUT /settings/terms` and `PUT /settings/vm/terms`: a term named in the body is locked by an administrator environment variable. |
 | `429` | rate limiter | Too many requests. |
 | `500` | handler | A defect or an internal invariant — not a dependency. `/vm` answers it when the pagination cursor cannot be built; `/instance-types` when a resolved cluster id is not a UUID. |

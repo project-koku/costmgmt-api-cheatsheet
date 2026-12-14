@@ -1166,7 +1166,6 @@ instead of parsing <code>message</code>:</p>
 | <code>401</code> | identity middleware | <code>x-rh-identity</code> is missing or does not decode. |
 | <code>403</code> | entitlement / RBAC | The identity is unentitled, or holds no grant covering the resource. |
 | <code>404</code> | handler | The row, cluster or object is unknown or not visible to the caller — or the path is feature-switched or plugin-disabled (see above). |
-| <code>406</code> | handler | <code>/namespaces</code>, <code>/namespace</code> and <code>/openshift/namespace/recommendations</code> only: the namespace list has no CSV rendering, so <code>format=csv</code> (or <code>Accept: text/csv</code>) is refused. |
 | <code>422</code> | handler | <code>PUT /settings/terms</code> and <code>PUT /settings/vm/terms</code>: a term named in the body is locked by an administrator environment variable. |
 | <code>429</code> | rate limiter | Too many requests. |
 | <code>500</code> | handler | A defect or an internal invariant — not a dependency. <code>/vm</code> answers it when the pagination cursor cannot be built; <code>/instance-types</code> when a resolved cluster id is not a UUID. |
@@ -5786,7 +5785,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-12 20:24:05 +0100
+Last updated 2026-12-14 23:46:34 +0100
 </div>
 </div>
 </body>
