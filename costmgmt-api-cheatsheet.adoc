@@ -1036,6 +1036,8 @@ GET /api/cost-management/v1/recommendations/openshift/?filter[idle_state]=zombie
 
 Filter by stale data. `filter[stale]` is tri-state, not a boolean: `false` (default) returns fresh rows only and hides stale ones from the list, the counters and the savings totals; `only` returns the stale rows and nothing else; `true` disables the filter and returns both. `true` does not mean "only stale". Legacy `?stale=` is accepted for all three values.
 
+All three spellings of the question are read: `filter[exact:stale]` takes `true`/`false` (not `only`), `exclude[stale]=true` is the same request as `filter[stale]=false`, and `exclude[stale]=false` is the same request as `filter[stale]=only`. A request that requires both stale and fresh rows — `filter[stale]=only&exclude[stale]=true`, or two disagreeing modes — answers `400` naming both, rather than silently picking one. Settled on the container, namespace, PVC and node surfaces that carry the tri-state.
+
 Two clocks make a row stale. `ROS_CLUSTER_LIVENESS_HOURS` (default **336** = 14 days) is the retention sweep: when every `clusters` row for a cluster reports older than the window, its rows in both recommendation tables are marked stale — a cluster that stopped reporting never runs a cycle, so no per-cycle writer can mark it. `ROS_STALENESS_THRESHOLD_HOURS` (default **48**) is the per-cycle writer, which marks a row whose composite key no longer appears in the cluster's digest. Marking is reversible (the next report clears it) and rows are deleted `ROS_STALE_CLEANUP_DAYS` (default **30**) after the mark, so a decommissioned cluster leaves active figures at day 14 and is reclaimed at day 44.
 
 ----
@@ -1233,7 +1235,10 @@ GET /api/cost-management/v1/recommendations/openshift/?format=csv&limit=100&orde
 ----
 
 Prefer `Accept: text/csv` for explicit content negotiation. Response `Content-Type`
-is `text/csv`. The export is capped at 1000 list records (up to 6000 CSV rows when
+is `text/csv`. A CSV export **ignores `offset`**: it is the whole filtered set up to
+`RECORD_LIMIT_CSV` (default 1000), never the JSON page the caller happened to ask for —
+`?format=csv&limit=1&offset=2` exports everything, not one row starting at the third.
+The export is capped at 1000 list records (up to 6000 CSV rows when
 all three terms and both engines are present). Columns include cluster, project,
 workload, container, savings (`estimated_monthly_savings`, `cpu_savings`, `memory_savings`),
 idle state, and per-term CPU/memory requests and limits. Hosted-cluster attribution
@@ -1539,8 +1544,13 @@ ambiguous `400`) returns the same row plus:
 * `namespaces[]` and `namespaces_total` — the same rows
   `GET .../namespaces?filter[cluster]=<uuid>` serves, top `namespaces_limit` (default 10)
   by estimated monthly savings. `filter[project]` (or `filter[namespace]`),
-  `filter[idle_state]`, `filter[category]` and tag filters narrow this slice only; the
-  cluster scalars stay the `engine`/`term`/stale projection. Deep paging stays on the
+  `filter[idle_state]`, `filter[category]`, `exclude[term]` and tag filters narrow this
+  slice only; the cluster scalars stay the `engine`/`term`/stale projection. The projection
+  term is single-valued and either spelling selects it — `filter[term]=short` and
+  `filter[exact:term]=short` are the same request; a repeated `filter[term]` or two
+  disagreeing values is a `400`. Excluding the projected term leaves an empty
+  `namespaces[]` (the projection and the subtraction cannot both hold); excluding any other
+  term leaves the nest unchanged. Deep paging stays on the
   namespace list — the detail body has no second cursor.
 
 === GPU recommendations hub (summary)
@@ -1624,6 +1634,8 @@ GET /api/cost-management/v1/recommendations/openshift/gpu/timeslicing?order_by=c
 GET /api/cost-management/v1/recommendations/openshift/gpu/timeslicing?format=csv
 ----
 
+`filter[node]` (alias `filter[node_name]`) is an exact, case-sensitive node identifier; `filter[exact:node]` is the same selection, a repeated value unions, and `exclude[node]` subtracts. `filter[gpu_model]` stays a literal, case-insensitive substring match.
+
 Returns per-node recommendations with:
 
 * `gpu_model` — NVIDIA GPU model on the node
@@ -1686,7 +1698,7 @@ GET /api/cost-management/v1/recommendations/openshift/nodes?filter[cluster]=CLUS
 GET /api/cost-management/v1/recommendations/openshift/nodes?format=csv
 ----
 
-List filters (bracket syntax preferred): `filter[cluster]`, `filter[node]`, `filter[term]` (`short_term`|`medium_term`|`long_term`; legacy `short`|`medium`|`long` accepted), `filter[engine]` (`cost`|`performance`), `filter[is_underutilized]`, `filter[is_overcommitted]`, `filter[idle_state]` (comma-separated `active`, `idle`, `zombie`), `filter[stranded_resource]` (`cpu`, `memory`, `none`), `filter[instance_type]`, `filter[machineset_name]`, `filter[tag:<key>]=<value>` (requires `ROS_TAGS_ENABLED=true`; nodes match when any workload namespace on the cluster has the label). Sort: `order_by` (`estimated_monthly_savings` default, or `node`), `order_how` (`asc`|`desc`). Pagination: `limit`, `offset`. Legacy flat params `?term=`, `?engine=`, `?cluster_uuid=` still work.
+List filters (bracket syntax preferred): `filter[cluster]`, `filter[node]` (`filter[node_name]` is the flat alias; `filter[exact:node]` selects the same exact, case-sensitive set, a repeated value unions, and `exclude[node]` subtracts — all three are read on this list and on GPU time-slicing), `filter[term]` (`short_term`|`medium_term`|`long_term`; legacy `short`|`medium`|`long` accepted), `filter[engine]` (`cost`|`performance`), `filter[is_underutilized]`, `filter[is_overcommitted]`, `filter[idle_state]` (comma-separated `active`, `idle`, `zombie`), `filter[stranded_resource]` (`cpu`, `memory`, `none`), `filter[instance_type]`, `filter[machineset_name]`, `filter[tag:<key>]=<value>` (requires `ROS_TAGS_ENABLED=true`; nodes match when any workload namespace on the cluster has the label). Sort: `order_by` (`estimated_monthly_savings` default, or `node`), `order_how` (`asc`|`desc`). Pagination: `limit`, `offset`. Legacy flat params `?term=`, `?engine=`, `?cluster_uuid=` still work.
 
 RBAC: node list and detail require `cost-management.openshift.node` permission (node name scope) in addition to cluster access via `cost-management.openshift.cluster`. Empty results when the user has no intersecting cluster/node permissions.
 
@@ -1705,7 +1717,7 @@ Response fields (per node): `classification` (including `idle_state`, `stranded_
 
 `GET /api/cost-management/v1/recommendations/openshift/notification-codes?filter[plugin]=node` returns the node plugin catalog (emitted + reserved codes).
 
-CSV export (`?format=csv` or `Accept: text/csv`): one row per node × term × engine; columns include `pod_capacity`, `pod_scheduling_headroom`, classification, and savings.
+CSV export (`?format=csv` or `Accept: text/csv`): one row per node × term × engine; columns include `pod_capacity`, `pod_scheduling_headroom`, classification, and savings. Like every export, it ignores `offset` and streams the whole filtered set up to `RECORD_LIMIT_CSV`.
 
 Fleet consolidation groups underutilized nodes by `instance_type` when the operator provides it; otherwise by similar allocatable CPU/memory capacity.
 

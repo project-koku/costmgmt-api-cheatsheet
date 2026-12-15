@@ -1,0 +1,50 @@
+meta {
+  name: Namespace list - stale modes in all spellings
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/namespaces?filter[exact:stale]=false&exclude[stale]=true&limit=10
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[exact:stale]: false
+  exclude[stale]: true
+  limit: 10
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+}
+
+docs {
+  #1172: the stale tri-state is read from every spelling of the question.
+  `filter[exact:stale]=false` and `exclude[stale]=true` both say "fresh rows only",
+  and agreeing modes compose (this request is the default: fresh rows).
+
+  The mappings are exhaustive: `exclude[stale]=true` ≡ `filter[stale]=false`,
+  `exclude[stale]=false` ≡ `filter[stale]=only`. `filter[exact:stale]` takes
+  `true`/`false` only — `only` is a `400` there because "only stale" is not a
+  boolean.
+
+  A request that requires both stale and fresh rows answers `400` naming both
+  modes, e.g. `filter[stale]=only&exclude[stale]=true`. Before #1172 the handler
+  read `filter[stale]` alone, so the exact and exclude spellings passed the gate
+  and changed nothing.
+
+  The same family applies on the container, PVC and node surfaces that carry the
+  tri-state.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isArray
+}

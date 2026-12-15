@@ -1717,6 +1717,9 @@ The API uses <code>idle_state=zombie</code> which the UI displays as "Abandoned"
 <p>Filter by stale data. <code>filter[stale]</code> is tri-state, not a boolean: <code>false</code> (default) returns fresh rows only and hides stale ones from the list, the counters and the savings totals; <code>only</code> returns the stale rows and nothing else; <code>true</code> disables the filter and returns both. <code>true</code> does not mean "only stale". Legacy <code>?stale=</code> is accepted for all three values.</p>
 </div>
 <div class="paragraph">
+<p>All three spellings of the question are read: <code>filter[exact:stale]</code> takes <code>true</code>/<code>false</code> (not <code>only</code>), <code>exclude[stale]=true</code> is the same request as <code>filter[stale]=false</code>, and <code>exclude[stale]=false</code> is the same request as <code>filter[stale]=only</code>. A request that requires both stale and fresh rows — <code>filter[stale]=only&amp;exclude[stale]=true</code>, or two disagreeing modes — answers <code>400</code> naming both, rather than silently picking one. Settled on the container, namespace, PVC and node surfaces that carry the tri-state.</p>
+</div>
+<div class="paragraph">
 <p>Two clocks make a row stale. <code>ROS_CLUSTER_LIVENESS_HOURS</code> (default <strong>336</strong> = 14 days) is the retention sweep: when every <code>clusters</code> row for a cluster reports older than the window, its rows in both recommendation tables are marked stale — a cluster that stopped reporting never runs a cycle, so no per-cycle writer can mark it. <code>ROS_STALENESS_THRESHOLD_HOURS</code> (default <strong>48</strong>) is the per-cycle writer, which marks a row whose composite key no longer appears in the cluster&#8217;s digest. Marking is reversible (the next report clears it) and rows are deleted <code>ROS_STALE_CLEANUP_DAYS</code> (default <strong>30</strong>) after the mark, so a decommissioned cluster leaves active figures at day 14 and is reclaimed at day 44.</p>
 </div>
 <div class="listingblock">
@@ -1986,7 +1989,10 @@ GET /api/cost-management/v1/recommendations/openshift/?format=csv&amp;limit=100&
 </div>
 <div class="paragraph">
 <p>Prefer <code>Accept: text/csv</code> for explicit content negotiation. Response <code>Content-Type</code>
-is <code>text/csv</code>. The export is capped at 1000 list records (up to 6000 CSV rows when
+is <code>text/csv</code>. A CSV export <strong>ignores <code>offset</code></strong>: it is the whole filtered set up to
+<code>RECORD_LIMIT_CSV</code> (default 1000), never the JSON page the caller happened to ask for —
+<code>?format=csv&amp;limit=1&amp;offset=2</code> exports everything, not one row starting at the third.
+The export is capped at 1000 list records (up to 6000 CSV rows when
 all three terms and both engines are present). Columns include cluster, project,
 workload, container, savings (<code>estimated_monthly_savings</code>, <code>cpu_savings</code>, <code>memory_savings</code>),
 idle state, and per-term CPU/memory requests and limits. Hosted-cluster attribution
@@ -2501,8 +2507,13 @@ ambiguous <code>400</code>) returns the same row plus:</p>
 <p><code>namespaces[]</code> and <code>namespaces_total</code> — the same rows
 <code>GET &#8230;&#8203;/namespaces?filter[cluster]=&lt;uuid&gt;</code> serves, top <code>namespaces_limit</code> (default 10)
 by estimated monthly savings. <code>filter[project]</code> (or <code>filter[namespace]</code>),
-<code>filter[idle_state]</code>, <code>filter[category]</code> and tag filters narrow this slice only; the
-cluster scalars stay the <code>engine</code>/<code>term</code>/stale projection. Deep paging stays on the
+<code>filter[idle_state]</code>, <code>filter[category]</code>, <code>exclude[term]</code> and tag filters narrow this
+slice only; the cluster scalars stay the <code>engine</code>/<code>term</code>/stale projection. The projection
+term is single-valued and either spelling selects it — <code>filter[term]=short</code> and
+<code>filter[exact:term]=short</code> are the same request; a repeated <code>filter[term]</code> or two
+disagreeing values is a <code>400</code>. Excluding the projected term leaves an empty
+<code>namespaces[]</code> (the projection and the subtraction cannot both hold); excluding any other
+term leaves the nest unchanged. Deep paging stays on the
 namespace list — the detail body has no second cursor.</p>
 </li>
 </ul>
@@ -2622,6 +2633,9 @@ GET /api/cost-management/v1/recommendations/openshift/gpu/timeslicing?format=csv
 </div>
 </div>
 <div class="paragraph">
+<p><code>filter[node]</code> (alias <code>filter[node_name]</code>) is an exact, case-sensitive node identifier; <code>filter[exact:node]</code> is the same selection, a repeated value unions, and <code>exclude[node]</code> subtracts. <code>filter[gpu_model]</code> stays a literal, case-insensitive substring match.</p>
+</div>
+<div class="paragraph">
 <p>Returns per-node recommendations with:</p>
 </div>
 <div class="ulist">
@@ -2717,7 +2731,7 @@ GET /api/cost-management/v1/recommendations/openshift/nodes?format=csv</pre>
 </div>
 </div>
 <div class="paragraph">
-<p>List filters (bracket syntax preferred): <code>filter[cluster]</code>, <code>filter[node]</code>, <code>filter[term]</code> (<code>short_term</code>|<code>medium_term</code>|<code>long_term</code>; legacy <code>short</code>|<code>medium</code>|<code>long</code> accepted), <code>filter[engine]</code> (<code>cost</code>|<code>performance</code>), <code>filter[is_underutilized]</code>, <code>filter[is_overcommitted]</code>, <code>filter[idle_state]</code> (comma-separated <code>active</code>, <code>idle</code>, <code>zombie</code>), <code>filter[stranded_resource]</code> (<code>cpu</code>, <code>memory</code>, <code>none</code>), <code>filter[instance_type]</code>, <code>filter[machineset_name]</code>, <code>filter[tag:&lt;key&gt;]=&lt;value&gt;</code> (requires <code>ROS_TAGS_ENABLED=true</code>; nodes match when any workload namespace on the cluster has the label). Sort: <code>order_by</code> (<code>estimated_monthly_savings</code> default, or <code>node</code>), <code>order_how</code> (<code>asc</code>|<code>desc</code>). Pagination: <code>limit</code>, <code>offset</code>. Legacy flat params <code>?term=</code>, <code>?engine=</code>, <code>?cluster_uuid=</code> still work.</p>
+<p>List filters (bracket syntax preferred): <code>filter[cluster]</code>, <code>filter[node]</code> (<code>filter[node_name]</code> is the flat alias; <code>filter[exact:node]</code> selects the same exact, case-sensitive set, a repeated value unions, and <code>exclude[node]</code> subtracts — all three are read on this list and on GPU time-slicing), <code>filter[term]</code> (<code>short_term</code>|<code>medium_term</code>|<code>long_term</code>; legacy <code>short</code>|<code>medium</code>|<code>long</code> accepted), <code>filter[engine]</code> (<code>cost</code>|<code>performance</code>), <code>filter[is_underutilized]</code>, <code>filter[is_overcommitted]</code>, <code>filter[idle_state]</code> (comma-separated <code>active</code>, <code>idle</code>, <code>zombie</code>), <code>filter[stranded_resource]</code> (<code>cpu</code>, <code>memory</code>, <code>none</code>), <code>filter[instance_type]</code>, <code>filter[machineset_name]</code>, <code>filter[tag:&lt;key&gt;]=&lt;value&gt;</code> (requires <code>ROS_TAGS_ENABLED=true</code>; nodes match when any workload namespace on the cluster has the label). Sort: <code>order_by</code> (<code>estimated_monthly_savings</code> default, or <code>node</code>), <code>order_how</code> (<code>asc</code>|<code>desc</code>). Pagination: <code>limit</code>, <code>offset</code>. Legacy flat params <code>?term=</code>, <code>?engine=</code>, <code>?cluster_uuid=</code> still work.</p>
 </div>
 <div class="paragraph">
 <p>RBAC: node list and detail require <code>cost-management.openshift.node</code> permission (node name scope) in addition to cluster access via <code>cost-management.openshift.cluster</code>. Empty results when the user has no intersecting cluster/node permissions.</p>
@@ -2743,7 +2757,7 @@ GET /api/cost-management/v1/recommendations/openshift/nodes?filter[tag:environme
 <p><code>GET /api/cost-management/v1/recommendations/openshift/notification-codes?filter[plugin]=node</code> returns the node plugin catalog (emitted + reserved codes).</p>
 </div>
 <div class="paragraph">
-<p>CSV export (<code>?format=csv</code> or <code>Accept: text/csv</code>): one row per node × term × engine; columns include <code>pod_capacity</code>, <code>pod_scheduling_headroom</code>, classification, and savings.</p>
+<p>CSV export (<code>?format=csv</code> or <code>Accept: text/csv</code>): one row per node × term × engine; columns include <code>pod_capacity</code>, <code>pod_scheduling_headroom</code>, classification, and savings. Like every export, it ignores <code>offset</code> and streams the whole filtered set up to <code>RECORD_LIMIT_CSV</code>.</p>
 </div>
 <div class="paragraph">
 <p>Fleet consolidation groups underutilized nodes by <code>instance_type</code> when the operator provides it; otherwise by similar allocatable CPU/memory capacity.</p>
@@ -5785,7 +5799,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-14 23:46:34 +0100
+Last updated 2026-12-15 07:37:25 +0100
 </div>
 </div>
 </body>

@@ -1,0 +1,48 @@
+meta {
+  name: Cluster detail - exact term names the projection
+  type: http
+  seq: 250
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/clusters/{{cluster}}?filter[exact:term]=short
+  body: none
+  auth: inherit
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+}
+
+vars:pre-request {
+  cluster: prod-east
+}
+
+docs {
+  #1172: the detail body projects one term and one engine. `filter[term]` and
+  `filter[exact:term]` are the same question about that projection, so this
+  request returns `short`-term numbers for the cluster scalars and pins
+  `namespaces[]` to the same term.
+
+  Before #1172 the handler read `filter[term]` alone: `filter[exact:term]=short`
+  passed the query gate and was replaced by the default `medium`, so the caller
+  received `medium`'s numbers under the term they asked for.
+
+  The projection is single-valued — a repeated `filter[term]`, or `filter[term]`
+  and `filter[exact:term]` naming different terms, is a `400` naming both rather
+  than a silent first value.
+
+  `exclude[term]` is subtractive and narrows `namespaces[]` only (the cluster
+  scalars stay the projection). Excluding the projected term leaves an empty
+  `namespaces[]`; the projection and the subtraction cannot both hold.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isObject
+}

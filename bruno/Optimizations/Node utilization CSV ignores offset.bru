@@ -1,0 +1,43 @@
+meta {
+  name: Node utilization CSV ignores offset
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/nodes?format=csv&limit=1&offset=2
+  body: none
+  auth: inherit
+}
+
+params:query {
+  format: csv
+  limit: 1
+  offset: 2
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+  Accept: text/csv
+}
+
+docs {
+  #1172: a CSV export is the whole filtered set up to `RECORD_LIMIT_CSV`, not the
+  JSON page the caller asked for. `limit=1&offset=2` on `format=csv` still exports
+  every node (one row each), because `offset` is a paging position and a download
+  has none.
+
+  Before #1172 this export was the JSON page: one row starting at the third node,
+  presented as the entire set. The same window applies to VM history, the quality
+  surfaces and the container/namespace/HCP readers that widen their own page.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.headers.content-type: contains text/csv
+}

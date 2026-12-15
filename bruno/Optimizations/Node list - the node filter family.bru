@@ -1,0 +1,47 @@
+meta {
+  name: Node list - the node filter family
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/gpu/timeslicing?filter[node]=gpu-worker-1&exclude[node]=gpu-worker-2&limit=10
+  body: none
+  auth: inherit
+}
+
+params:query {
+  filter[node]: gpu-worker-1
+  exclude[node]: gpu-worker-2
+  limit: 10
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+}
+
+docs {
+  #1172: `filter[node]` (alias `filter[node_name]`), `filter[exact:node]` and
+  `exclude[node]` are three spellings of one exact, case-sensitive node filter,
+  and the node lists read all three. This request selects `gpu-worker-1` and
+  subtracts `gpu-worker-2`; the same family works on
+  `GET .../recommendations/openshift/nodes` (node utilization).
+
+  A repeated `filter[node]` unions its values. Nothing here is a substring
+  match — `gpu-worker` alone matches no node, the same rule as the detail route
+  (see node-recommendations.md, #958).
+
+  Before #1172 the handlers read `FirstFilter(c, "node")` — the first include
+  value only — so `filter[exact:node]` and `exclude[node]` passed the query
+  vocabulary gate and then narrowed nothing.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.body.data: isArray
+}
