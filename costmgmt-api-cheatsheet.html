@@ -3350,7 +3350,7 @@ GET /api/cost-management/v1/recommendations/openshift/cluster-quota/detail?clust
         "pods_percent": 24.0
       },
       "capacity_freed": {
-        "cpu_cores_freed": 104,
+        "cpu_millicores": 104000,
         "memory_bytes": 603387187152,
         "storage_request_bytes": 21474836480,
         "pods_freed": 100
@@ -3360,6 +3360,9 @@ GET /api/cost-management/v1/recommendations/openshift/cluster-quota/detail?clust
   ]
 }</code></pre>
 </div>
+</div>
+<div class="paragraph">
+<p><code>capacity_freed.cpu_millicores</code> is the stored millicore count — divide by 1000 for cores; the CSV column is <code>capacity_freed_cpu_millicores</code>, the same unit and spelling as the container-quota export.</p>
 </div>
 <div class="paragraph">
 <p>Requires the <code>cluster-quota</code> plugin (<code>ROS_ENABLED_PLUGINS</code>); when disabled the route returns <code>404</code>. Clusters without ClusterResourceQuota objects return an empty <code>data</code> array (not an error).</p>
@@ -3429,7 +3432,7 @@ existing tighten rows.</p>
       "cluster_uuid": "550e8400-e29b-41d4-a716-446655440001",
       "count": 3,
       "capacity_freed": {
-        "cpu_cores_freed": 12,
+        "cpu_millicores": 12000,
         "memory_bytes": 85899345920,
         "storage_request_bytes": 10737418240,
         "pods_freed": 5
@@ -5799,7 +5802,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-15 07:37:25 +0100
+Last updated 2026-12-15 20:40:32 +0100
 </div>
 </div>
 </body>

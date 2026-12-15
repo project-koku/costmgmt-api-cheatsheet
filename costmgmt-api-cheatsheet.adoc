@@ -2111,7 +2111,7 @@ Example response snippet:
         "pods_percent": 24.0
       },
       "capacity_freed": {
-        "cpu_cores_freed": 104,
+        "cpu_millicores": 104000,
         "memory_bytes": 603387187152,
         "storage_request_bytes": 21474836480,
         "pods_freed": 100
@@ -2121,6 +2121,8 @@ Example response snippet:
   ]
 }
 ----
+
+`capacity_freed.cpu_millicores` is the stored millicore count — divide by 1000 for cores; the CSV column is `capacity_freed_cpu_millicores`, the same unit and spelling as the container-quota export.
 
 Requires the `cluster-quota` plugin (`ROS_ENABLED_PLUGINS`); when disabled the route returns `404`. Clusters without ClusterResourceQuota objects return an empty `data` array (not an error).
 
@@ -2159,7 +2161,7 @@ Example `group_by[cluster]` response snippet:
       "cluster_uuid": "550e8400-e29b-41d4-a716-446655440001",
       "count": 3,
       "capacity_freed": {
-        "cpu_cores_freed": 12,
+        "cpu_millicores": 12000,
         "memory_bytes": 85899345920,
         "storage_request_bytes": 10737418240,
         "pods_freed": 5

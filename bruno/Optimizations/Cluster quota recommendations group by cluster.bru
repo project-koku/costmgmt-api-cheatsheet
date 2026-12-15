@@ -18,9 +18,19 @@ docs {
   Aggregate ClusterResourceQuota recommendations per cluster.
   Each row includes cluster_uuid, count (CRQ rows in cluster), and summed
   estimated_savings and capacity_freed when present.
+
+  capacity_freed.cpu_millicores is the stored millicore count (divide by 1000
+  for cores), the same unit as the container-quota response. cpu_cores_freed is
+  gone as of #1224.
 }
 
 settings {
   encodeUrl: true
   timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.body.meta.count: isNumber
+  res.body.data: isArray
 }
