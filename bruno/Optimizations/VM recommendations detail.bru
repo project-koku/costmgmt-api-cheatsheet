@@ -21,6 +21,10 @@ docs {
   and VM notifications (e.g. 55–59 network/GPU/I/O, 60–63 placement/NUMA).
   Visual Insights: `daily_digests` (all-hours) and optional sibling `daily_digests_business_hours`
   (same row shape; omitted when empty).
+
+  RBAC (#1188): a namespace outside the caller's openshift.project grant answers
+  404 not found, indistinguishable from an unknown VM - the same convention as
+  container detail, and it covers the business_hours digests behind the guard.
 }
 
 settings {

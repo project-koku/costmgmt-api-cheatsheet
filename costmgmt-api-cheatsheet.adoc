@@ -528,6 +528,13 @@ The global `*` wildcard, a non-empty `openshift.cluster` grant and a non-empty
 not imply a cluster on cluster-grain surfaces (see the ClusterResourceQuota
 grain).
 
+A project grant is a narrowing dimension on namespace-grain surfaces — the
+container, namespace, PVC, quota and VM readers all take it as SQL
+`WHERE namespace = ANY($n)` — and the VM readers additionally intersect it with
+the cluster set (#1188). On the cluster-grain surfaces that carry no namespace
+column (`/instance-types`, ClusterResourceQuota, HCP capacity and advisories) it
+is a deny, not a narrowing: those rows belong to a cluster, not to a project.
+
 [[unsupported-query-keys]]
 === Unsupported query keys answer `400`, not an empty page
 
@@ -2512,6 +2519,8 @@ Each list row includes `metadata.engine` matching the filter (one row per VM per
 
 Each list and detail row carries both cluster keys: `cluster_uuid` is the stable, unambiguous filter value (`filter[cluster]` accepts it), and `cluster_alias` is the display label — the ingested farm alias, or the raw UUID string when the cluster has none.
 
+*RBAC:* every VM row belongs to one namespace, so this route filters on **both** `openshift.cluster` and `openshift.project`. The two grants intersect — a project grant narrows the rows (and the grouped views) to its namespaces, a cluster grant alone keeps the unqualified namespace dimension, and holding both reads only the namespaces inside the granted clusters. `filter[project]` (or its `namespace` alias) is intersected with the grant: naming a namespace outside it answers `200` with `data: []` and `meta.count: 0`, never `403` and never another namespace's rows. A node-only identity holds no namespace grant and reads the empty shape (#1119, #1188).
+
 Pagination: `limit` (1–100, default 10), `offset` (default 0), or keyset via `after` from `meta.next_cursor` (ignores `offset` when set).
 
 Filters (`filter[...]` or legacy query names where noted):
@@ -2548,6 +2557,8 @@ GET /api/cost-management/v1/recommendations/openshift/vm/detail?cluster_uuid=UUI
 ----
 
 Required: `cluster_uuid`, `vm_name`, `namespace`. Optional: `term` (default `medium_term`), `engine` (default `cost`). This route renders one VM, so `filter[cluster]` must resolve to one readable cluster; an alias matching several answers `400` (see <<cluster-filter,cluster filter>>).
+
+*RBAC:* the resolved row is namespace-grain, so a `namespace` outside the caller's `openshift.project` grant answers **`404` not found** — indistinguishable from an unknown (cluster, VM, namespace) triple, the same convention as container detail. The gate sits above every read behind this route, including the `include=business_hours` digests.
 
 `io_profile.pattern` classifies disk I/O from peak p95 throughput and IOPS: `sequential`, `random`, `mixed`, `low-io`, or empty when metrics are missing. Codes **58** and **59** align with `sequential` and `random` patterns.
 
@@ -2650,6 +2661,8 @@ Required query params: `cluster_uuid` (or `cluster_id`), `namespace`. Path param
 
 Retention: `ROS_VM_REC_HISTORY_RETENTION_DAYS` (default **90** days) controls how long `vm_recommendation_history` snapshots are kept.
 
+*RBAC:* cluster and project, like the list. A `namespace` outside the caller's `openshift.project` grant answers `200` with an empty page — a collection never `404`s, so the response cannot confirm the VM exists.
+
 ==== VM hourly activity
 
 Hourly CPU, memory, and disk I/O digests for a single VM, enabling heatmap and activity pattern charts. Requires Visual Insights enabled (`ROS_VISUAL_INSIGHTS_ENABLED=true`) and hourly VM digests enabled (`ROS_HOURLY_VM_DIGESTS_ENABLED=true`).
@@ -2663,6 +2676,8 @@ GET /api/cost-management/v1/recommendations/openshift/vm/hourly-activity?cluster
 Required: `cluster_uuid` (or `filter[cluster]`), `vm_name`, `namespace`. Optional: `term` (`short_term` / `medium_term` / `long_term`) and `days` (max 90).
 
 The window is `[today - days, today]`. An explicit `days` wins; otherwise `term` sets the width from its lookback (VM plugin: 7 / 15 / 30 days), floored at one week and capped at 90; no term keeps the 14-day default. An unknown `term` is a `400`. When the anchored window is empty and the VM has older hourly rows, the same-width window is re-anchored to the VM's newest `report_date` instead of returning an empty series.
+
+*RBAC:* cluster and project, like the list. A `namespace` outside the caller's `openshift.project` grant answers `200` with an empty series, and the re-anchor probe is not run for it.
 
 `meta` returns `count`, `days`, `window_start`, `window_end`, `latest_report_date` (`null` when the VM has no hourly rows) and `stale` (true when the window was re-anchored). Each data point returns `report_date`, `hour` (0–23), `cpu_usage_p95_mc`, `mem_usage_p95_kib`, `sample_count`, `disk_read_iops_p95`, `disk_write_iops_p95`. Data is stored in `hourly_vm_digests`; retention controlled by `ROS_HOURLY_VM_DIGESTS_RETENTION_DAYS` (default 90).
 
@@ -2698,8 +2713,12 @@ one-cluster rule of the other single-cluster surfaces: `filter[exact:cluster]`
 names the cluster too, `exclude[cluster]` subtracts it, and an alias that
 matches several readable clusters is `400` with the match count and the way
 out. A request that resolves to no readable cluster — including a node-only
-identity, which holds no cluster-grain grant — is `200` with
-`instance_types: []`, never a `400`. Before #979 the route read only the flat
+identity and an identity holding only `openshift.project` (project-only or
+project-wildcard), neither of which carries a cluster-grain grant — is `200`
+with `instance_types: []`, never a `400`. The payload is one cluster's
+inventory with no namespace column, so it cannot be narrowed to a project:
+namespace-only identities are denied rather than served another cluster's
+instance types (#1188). Before #979 the route read only the flat
 canonical UUID, so an alias was `400 invalid cluster_uuid` and the three modes
 were rejected by the query gate.
 

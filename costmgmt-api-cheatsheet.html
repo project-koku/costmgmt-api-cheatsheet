@@ -1009,6 +1009,14 @@ org-wide for a node grant — the #789 owner decision, not a scoping gap.</p>
 not imply a cluster on cluster-grain surfaces (see the ClusterResourceQuota
 grain).</p>
 </div>
+<div class="paragraph">
+<p>A project grant is a narrowing dimension on namespace-grain surfaces — the
+container, namespace, PVC, quota and VM readers all take it as SQL
+<code>WHERE namespace = ANY($n)</code> — and the VM readers additionally intersect it with
+the cluster set (#1188). On the cluster-grain surfaces that carry no namespace
+column (<code>/instance-types</code>, ClusterResourceQuota, HCP capacity and advisories) it
+is a deny, not a narrowing: those rows belong to a cluster, not to a project.</p>
+</div>
 </div>
 <div class="sect2">
 <h3 id="unsupported-query-keys">Unsupported query keys answer <code>400</code>, not an empty page</h3>
@@ -3934,6 +3942,9 @@ GET /api/cost-management/v1/recommendations/openshift/vm?limit=20&amp;after=&lt;
 <p>Each list and detail row carries both cluster keys: <code>cluster_uuid</code> is the stable, unambiguous filter value (<code>filter[cluster]</code> accepts it), and <code>cluster_alias</code> is the display label — the ingested farm alias, or the raw UUID string when the cluster has none.</p>
 </div>
 <div class="paragraph">
+<p><strong>RBAC:</strong> every VM row belongs to one namespace, so this route filters on <strong>both</strong> <code>openshift.cluster</code> and <code>openshift.project</code>. The two grants intersect — a project grant narrows the rows (and the grouped views) to its namespaces, a cluster grant alone keeps the unqualified namespace dimension, and holding both reads only the namespaces inside the granted clusters. <code>filter[project]</code> (or its <code>namespace</code> alias) is intersected with the grant: naming a namespace outside it answers <code>200</code> with <code>data: []</code> and <code>meta.count: 0</code>, never <code>403</code> and never another namespace&#8217;s rows. A node-only identity holds no namespace grant and reads the empty shape (#1119, #1188).</p>
+</div>
+<div class="paragraph">
 <p>Pagination: <code>limit</code> (1–100, default 10), <code>offset</code> (default 0), or keyset via <code>after</code> from <code>meta.next_cursor</code> (ignores <code>offset</code> when set).</p>
 </div>
 <div class="paragraph">
@@ -4016,6 +4027,9 @@ GET /api/cost-management/v1/recommendations/openshift/vm/detail?cluster_uuid=UUI
 </div>
 <div class="paragraph">
 <p>Required: <code>cluster_uuid</code>, <code>vm_name</code>, <code>namespace</code>. Optional: <code>term</code> (default <code>medium_term</code>), <code>engine</code> (default <code>cost</code>). This route renders one VM, so <code>filter[cluster]</code> must resolve to one readable cluster; an alias matching several answers <code>400</code> (see <a href="#cluster-filter">cluster filter</a>).</p>
+</div>
+<div class="paragraph">
+<p><strong>RBAC:</strong> the resolved row is namespace-grain, so a <code>namespace</code> outside the caller&#8217;s <code>openshift.project</code> grant answers <strong><code>404</code> not found</strong> — indistinguishable from an unknown (cluster, VM, namespace) triple, the same convention as container detail. The gate sits above every read behind this route, including the <code>include=business_hours</code> digests.</p>
 </div>
 <div class="paragraph">
 <p><code>io_profile.pattern</code> classifies disk I/O from peak p95 throughput and IOPS: <code>sequential</code>, <code>random</code>, <code>mixed</code>, <code>low-io</code>, or empty when metrics are missing. Codes <strong>58</strong> and <strong>59</strong> align with <code>sequential</code> and <code>random</code> patterns.</p>
@@ -4125,6 +4139,9 @@ GET /api/cost-management/v1/recommendations/openshift/vms/{vm_name}/history?clus
 <div class="paragraph">
 <p>Retention: <code>ROS_VM_REC_HISTORY_RETENTION_DAYS</code> (default <strong>90</strong> days) controls how long <code>vm_recommendation_history</code> snapshots are kept.</p>
 </div>
+<div class="paragraph">
+<p><strong>RBAC:</strong> cluster and project, like the list. A <code>namespace</code> outside the caller&#8217;s <code>openshift.project</code> grant answers <code>200</code> with an empty page — a collection never `404`s, so the response cannot confirm the VM exists.</p>
+</div>
 </div>
 <div class="sect3">
 <h4 id="_vm_hourly_activity">VM hourly activity</h4>
@@ -4143,6 +4160,9 @@ GET /api/cost-management/v1/recommendations/openshift/vm/hourly-activity?cluster
 </div>
 <div class="paragraph">
 <p>The window is <code>[today - days, today]</code>. An explicit <code>days</code> wins; otherwise <code>term</code> sets the width from its lookback (VM plugin: 7 / 15 / 30 days), floored at one week and capped at 90; no term keeps the 14-day default. An unknown <code>term</code> is a <code>400</code>. When the anchored window is empty and the VM has older hourly rows, the same-width window is re-anchored to the VM&#8217;s newest <code>report_date</code> instead of returning an empty series.</p>
+</div>
+<div class="paragraph">
+<p><strong>RBAC:</strong> cluster and project, like the list. A <code>namespace</code> outside the caller&#8217;s <code>openshift.project</code> grant answers <code>200</code> with an empty series, and the re-anchor probe is not run for it.</p>
 </div>
 <div class="paragraph">
 <p><code>meta</code> returns <code>count</code>, <code>days</code>, <code>window_start</code>, <code>window_end</code>, <code>latest_report_date</code> (<code>null</code> when the VM has no hourly rows) and <code>stale</code> (true when the window was re-anchored). Each data point returns <code>report_date</code>, <code>hour</code> (0–23), <code>cpu_usage_p95_mc</code>, <code>mem_usage_p95_kib</code>, <code>sample_count</code>, <code>disk_read_iops_p95</code>, <code>disk_write_iops_p95</code>. Data is stored in <code>hourly_vm_digests</code>; retention controlled by <code>ROS_HOURLY_VM_DIGESTS_RETENTION_DAYS</code> (default 90).</p>
@@ -4188,8 +4208,12 @@ one-cluster rule of the other single-cluster surfaces: <code>filter[exact:cluste
 names the cluster too, <code>exclude[cluster]</code> subtracts it, and an alias that
 matches several readable clusters is <code>400</code> with the match count and the way
 out. A request that resolves to no readable cluster — including a node-only
-identity, which holds no cluster-grain grant — is <code>200</code> with
-<code>instance_types: []</code>, never a <code>400</code>. Before #979 the route read only the flat
+identity and an identity holding only <code>openshift.project</code> (project-only or
+project-wildcard), neither of which carries a cluster-grain grant — is <code>200</code>
+with <code>instance_types: []</code>, never a <code>400</code>. The payload is one cluster&#8217;s
+inventory with no namespace column, so it cannot be narrowed to a project:
+namespace-only identities are denied rather than served another cluster&#8217;s
+instance types (#1188). Before #979 the route read only the flat
 canonical UUID, so an alias was <code>400 invalid cluster_uuid</code> and the three modes
 were rejected by the query gate.</p>
 </div>
@@ -5802,7 +5826,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-15 20:40:32 +0100
+Last updated 2026-12-15 23:45:58 +0100
 </div>
 </div>
 </body>

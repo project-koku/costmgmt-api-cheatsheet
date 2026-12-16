@@ -25,6 +25,10 @@ docs {
   VM list scoped by cluster UUID (or cluster id) and namespace.
 
   Replace test-cluster with a cluster_uuid from your environment.
+
+  RBAC (#1188): the caller's openshift.cluster and openshift.project grants
+  intersect. A namespace outside the project grant answers 200 with
+  data: [] and meta.count: 0 - never another namespace's rows.
 }
 
 settings {
