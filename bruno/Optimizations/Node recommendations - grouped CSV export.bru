@@ -1,0 +1,40 @@
+meta {
+  name: Node recommendations - grouped CSV export
+  type: http
+  seq: 252
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/nodes?group_by[cluster]=*&format=csv
+  body: none
+  auth: inherit
+}
+
+params:query {
+  group_by[cluster]: *
+  format: csv
+}
+
+headers {
+  Accept: text/csv
+  x-rh-identity: {{xRhIdentity}}
+}
+
+docs {
+  Grouped CSV export: one row per cluster, not the grouped JSON body.
+
+  - Columns: `cluster_uuid`, `count`, `estimated_monthly_savings_value`, `estimated_monthly_savings_units`.
+  - `group_by` with `format=csv` is answered as CSV on every grouped list; it is never the grouped JSON body and never a 400.
+  - Like every export, it ignores `offset` and covers the whole set up to `RECORD_LIMIT_CSV`.
+  - An empty grouped result is a header-only CSV with the grouped header.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.headers.content-type: contains text/csv
+}

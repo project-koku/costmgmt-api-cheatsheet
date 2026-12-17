@@ -719,6 +719,16 @@ GET /api/cost-management/v1/recommendations/openshift/savings-summary?group_by[t
 GET /api/cost-management/v1/recommendations/openshift/savings-summary?group_by[tag:environment]=*&filter[project]=payments
 ----
 
+Grouped shapes export as CSV: `?group_by[idle_state]=*&format=csv` answers one row per idle
+state (`idle_state`, `estimated_monthly_waste_value`, `estimated_monthly_waste_units`,
+`container_count`), and `?group_by[tag:<key>]=*&format=csv` answers one row per tag value
+(`tag_value`, savings value/units). The pair is answered, not refused.
+
+----
+GET /api/cost-management/v1/recommendations/openshift/savings-summary?group_by[idle_state]=*&format=csv
+GET /api/cost-management/v1/recommendations/openshift/savings-summary?group_by[tag:environment]=*&format=csv
+----
+
 NOTE: `filter[cluster]` is only applied when a `group_by` parameter is present (e.g., `group_by[tag:*]` or `group_by[idle_state]`). `filter[project]` scopes container savings in tag-grouped responses only (requires `group_by[tag:*]`). Without `group_by`, cluster and project filters have no effect and all RBAC-visible clusters are included.
 
 PVC plugin totals in `by_plugin` honor `term` only (engine-agnostic). Snapshot totals are term-independent (always sum all snapshot recommendations regardless of `term`). Container, node, and VM totals honor both `engine` and `term`.
@@ -1254,6 +1264,23 @@ by the plain container CSV and the HCP CSV (`GET .../hcp?format=csv`): `manageme
 prints `false` for classic rows and reflects `clusters.cluster_topology` on HCP rows,
 while `incomplete` stays `true` only for evidenced-but-unassociated rows.
 Use the same filters and `order_by` parameters as the JSON list endpoint.
+
+A grouped request answers CSV too. `group_by[...]&format=csv` is never the grouped
+JSON body and never a `400` on any grouped list surface: the export carries one row
+per group, with the group keys as columns plus the group's `count` and its money
+`*_value`/`*_units` pair. Filename prefixes name the grouped shape
+(`node-utilization-groups-`, `gpu-timeslicing-groups-`, `gpu-mig-groups-`,
+`vm-groups-`, `hcp-groups-` / `hcp-namespace-groups-`, `savings-summary-groups-`);
+`/pvcs`, `/quota`, `/cluster-quota` and `/snapshots` keep their flat columns because
+their group row *is* the flat row type. An empty grouped result is a header-only CSV
+with the grouped header. Like every export, the grouped export ignores `offset` and
+covers the whole set up to `RECORD_LIMIT_CSV`.
+
+----
+GET /api/cost-management/v1/recommendations/openshift/nodes?group_by[cluster]=*&format=csv
+GET /api/cost-management/v1/recommendations/openshift/gpu/mig?group_by[namespace]=*&format=csv
+GET /api/cost-management/v1/recommendations/openshift/vm?group_by[namespace]=*&format=csv
+----
 
 `cpu_savings` and `memory_savings` are the per-resource CPU and memory breakdowns of
 `estimated_monthly_savings`. All three are empty when cost data is unavailable (code 25).

@@ -1,0 +1,39 @@
+meta {
+  name: Savings summary - grouped CSV export
+  type: http
+  seq: 253
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/savings-summary?group_by[idle_state]=*&format=csv
+  body: none
+  auth: inherit
+}
+
+params:query {
+  group_by[idle_state]: *
+  format: csv
+}
+
+headers {
+  Accept: text/csv
+  x-rh-identity: {{xRhIdentity}}
+}
+
+docs {
+  Grouped savings export: one row per idle state.
+
+  - Columns: `idle_state`, `estimated_monthly_waste_value`, `estimated_monthly_waste_units`, `container_count`.
+  - `group_by[tag:<key>]=*&format=csv` answers one row per tag value instead (`tag_value`, savings value/units).
+  - Before #1222 this pair was refused with a 400; it is now the same CSV contract every grouped list follows.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 200
+  res.headers.content-type: contains text/csv
+}

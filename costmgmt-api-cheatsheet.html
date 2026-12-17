@@ -1243,6 +1243,18 @@ GET /api/cost-management/v1/recommendations/openshift/savings-summary?group_by[t
 GET /api/cost-management/v1/recommendations/openshift/savings-summary?group_by[tag:environment]=*&amp;filter[project]=payments</pre>
 </div>
 </div>
+<div class="paragraph">
+<p>Grouped shapes export as CSV: <code>?group_by[idle_state]=<strong>&amp;format=csv</code> answers one row per idle
+state (<code>idle_state</code>, <code>estimated_monthly_waste_value</code>, <code>estimated_monthly_waste_units</code>,
+<code>container_count</code>), and <code>?group_by[tag:&lt;key&gt;]=</strong>&amp;format=csv</code> answers one row per tag value
+(<code>tag_value</code>, savings value/units). The pair is answered, not refused.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>GET /api/cost-management/v1/recommendations/openshift/savings-summary?group_by[idle_state]=*&amp;format=csv
+GET /api/cost-management/v1/recommendations/openshift/savings-summary?group_by[tag:environment]=*&amp;format=csv</pre>
+</div>
+</div>
 <div class="admonitionblock note">
 <table>
 <tr>
@@ -2009,6 +2021,25 @@ by the plain container CSV and the HCP CSV (<code>GET &#8230;&#8203;/hcp?format=
 prints <code>false</code> for classic rows and reflects <code>clusters.cluster_topology</code> on HCP rows,
 while <code>incomplete</code> stays <code>true</code> only for evidenced-but-unassociated rows.
 Use the same filters and <code>order_by</code> parameters as the JSON list endpoint.</p>
+</div>
+<div class="paragraph">
+<p>A grouped request answers CSV too. <code>group_by[&#8230;&#8203;]&amp;format=csv</code> is never the grouped
+JSON body and never a <code>400</code> on any grouped list surface: the export carries one row
+per group, with the group keys as columns plus the group&#8217;s <code>count</code> and its money
+<code><strong>_value</code>/<code>*_units</code> pair. Filename prefixes name the grouped shape
+(<code>node-utilization-groups-</code>, <code>gpu-timeslicing-groups-</code>, <code>gpu-mig-groups-</code>,
+<code>vm-groups-</code>, <code>hcp-groups-</code> / <code>hcp-namespace-groups-</code>, <code>savings-summary-groups-</code>);
+<code>/pvcs</code>, <code>/quota</code>, <code>/cluster-quota</code> and <code>/snapshots</code> keep their flat columns because
+their group row *is</strong> the flat row type. An empty grouped result is a header-only CSV
+with the grouped header. Like every export, the grouped export ignores <code>offset</code> and
+covers the whole set up to <code>RECORD_LIMIT_CSV</code>.</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>GET /api/cost-management/v1/recommendations/openshift/nodes?group_by[cluster]=*&amp;format=csv
+GET /api/cost-management/v1/recommendations/openshift/gpu/mig?group_by[namespace]=*&amp;format=csv
+GET /api/cost-management/v1/recommendations/openshift/vm?group_by[namespace]=*&amp;format=csv</pre>
+</div>
 </div>
 <div class="paragraph">
 <p><code>cpu_savings</code> and <code>memory_savings</code> are the per-resource CPU and memory breakdowns of
@@ -5826,7 +5857,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-15 23:45:58 +0100
+Last updated 2026-12-17 08:34:27 +0100
 </div>
 </div>
 </body>
