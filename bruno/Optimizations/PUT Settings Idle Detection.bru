@@ -37,6 +37,15 @@ body:json {
   }
 }
 
+docs {
+  Each nested object validates against its own vocabulary: `thresholds` accepts the
+  eight threshold keys (cpu/memory utilization, burst ratio, minimum observation
+  days, GPU SM/DRAM basis points, zombie CPU/peak millicores) and `exclusions`
+  accepts namespaces and workload_types. A top-level setting placed inside
+  `thresholds` — e.g. {"thresholds":{"enabled":false}} — returns 400 naming the key
+  instead of being dropped.
+}
+
 settings {
   encodeUrl: true
   timeout: 0

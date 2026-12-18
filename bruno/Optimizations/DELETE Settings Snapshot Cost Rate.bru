@@ -17,14 +17,17 @@ headers {
 docs {
   Clears only the org's `cost_per_gib_month_usd` override; the age thresholds stay
   as tuned. Snapshot savings then price from `ROS_SNAPSHOT_COST_PER_GIB_MONTH` or
-  each cluster's cost-model storage rate, and `GET settings/snapshot` reports
-  `cost_per_gib_month_usd: null` with source `unset`.
+  each cluster's cost-model storage rate: `GET settings/snapshot` reports the env
+  rate with source `env`, or `cost_per_gib_month_usd: null` with source `unset`.
 
   PUT cannot express this: an absent field means "keep" and `null` binds to the
   same nil pointer. Use `DELETE Settings Snapshot` to reset every override.
 
-  Expect **204 No Content**; **403** with `locked_fields` when the rate is
-  env-locked or the caller lacks settings write permission.
+  Expect **204 No Content**. **403** with `locked_fields` when the caller lacks
+  settings write permission, or when the rate is env-locked and the org holds no
+  rate of its own — nothing to clear, and the field is not the tenant's to change.
+  When a stored rate exists, this route is accepted even with the env set: it is
+  the only way to release the org onto the administrator's value.
 }
 
 settings {

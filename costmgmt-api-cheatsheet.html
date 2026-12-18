@@ -3680,8 +3680,8 @@ DELETE /api/cost-management/v1/recommendations/openshift/settings/snapshot/cost-
 | <code>never_restored_days</code> | <code>ROS_SNAPSHOT_NEVER_RESTORED_DAYS</code> | 30 | Never-restored threshold |
 | <code>stale_days</code> | <code>ROS_SNAPSHOT_STALE_DAYS</code> | 90 | Staleness and redundant age gate |
 | <code>redundant_threshold</code> | <code>ROS_SNAPSHOT_REDUNDANT_THRESHOLD</code> | 3 | Max snapshots per PVC before redundant |
-| <code>cost_per_gib_month_usd</code> | <code>ROS_SNAPSHOT_COST_PER_GIB_MONTH</code> | <code>null</code> when unset | Monthly $/GiB holding estimate; <code>null</code> when neither the tenant nor the env lock sets one |
-| <code>cost_per_gib_month_usd_source</code> | — (derived) | <code>unset</code> | <code>tenant</code>, <code>env</code>, or <code>unset</code> — which rate is in force |
+| <code>cost_per_gib_month_usd</code> | <code>ROS_SNAPSHOT_COST_PER_GIB_MONTH</code> | <code>null</code> when unset | Monthly $/GiB holding estimate; <code>null</code> when neither the tenant nor the env value sets one |
+| <code>cost_per_gib_month_usd_source</code> | — (derived) | <code>unset</code> | <code>tenant</code>, <code>env</code>, or <code>unset</code> — which org-level rate is in force (a per-cluster cost-model rate is never reported here) |
 | <code>inventory_fresh_hours</code> | <code>ROS_SNAPSHOT_INVENTORY_FRESH_HOURS</code> | 6 | Hours of fresh inventory for classify/reconcile |</p>
 </div>
 <div class="paragraph">
@@ -3703,10 +3703,18 @@ cluster&#8217;s cost-model storage rate, which this org-level endpoint cannot re
 </div>
 </div>
 <div class="paragraph">
-<p>Once the tenant PUTs a rate (or <code>ROS_SNAPSHOT_COST_PER_GIB_MONTH</code> is set) the value
-is a number and the source is <code>tenant</code> or <code>env</code>. Sending <code>null</code> or omitting
-<code>cost_per_gib_month_usd</code> on PUT leaves the stored rate untouched, so echoing the
-GET payload back cannot turn an unset rate into an explicit <code>0.05</code>.</p>
+<p>Once the tenant PUTs a rate the value is a number and the source is <code>tenant</code>. Sending
+<code>null</code> or omitting <code>cost_per_gib_month_usd</code> on PUT leaves the stored rate untouched, so
+echoing the GET payload back cannot turn an unset rate into an explicit <code>0.05</code>.</p>
+</div>
+<div class="paragraph">
+<p>Precedence is <strong>stored tenant rate → <code>ROS_SNAPSHOT_COST_PER_GIB_MONTH</code> → the cluster&#8217;s
+cost-model storage rate → compiled default</strong>, and the env lock follows the value it
+actually supplies: while the org has no stored rate, an env value is reported as source
+<code>env</code>, appears in <code>locked_fields</code>, and a PUT naming the field answers <code>403</code>; once the org
+has saved a rate, the tenant value wins, the field is <strong>not</strong> in <code>locked_fields</code>, and the
+PUT is accepted. The lock is therefore never reported for a field the tenant could still
+change.</p>
 </div>
 <div class="paragraph">
 <p>Example PUT body (partial update; other fields keep their stored values):</p>
@@ -4619,7 +4627,7 @@ DELETE /api/cost-management/v1/recommendations/openshift/settings/vm/terms</pre>
 </div>
 </div>
 <div class="paragraph">
-<p><code>PUT</code> creates or updates the terms named in the body and leaves omitted terms untouched, so a save that omits an administrator-locked term keeps its stored row; <code>DELETE</code> resets all three terms to defaults (see <a href="#_recommendation_term_settings">Recommendation term settings</a>).</p>
+<p><code>PUT</code> creates or updates the terms named in the body and leaves omitted terms untouched, so a save that omits an administrator-locked term keeps its stored row; <code>DELETE</code> resets all three terms to defaults (see <a href="#_recommendation_term_settings">Recommendation term settings</a>). Each term may be named once: a body carrying two spellings of the same term (<code>["short","short_term"]</code>) answers <code>400</code> naming both, because both map to one stored term and the second would silently replace the first.</p>
 </div>
 <div class="paragraph">
 <p>Example GET response:</p>
@@ -4669,7 +4677,7 @@ DELETE /api/cost-management/v1/recommendations/openshift/settings/terms?recommen
 </div>
 </div>
 <div class="paragraph">
-<p><code>PUT</code> creates or updates the terms named in the body; a term omitted from the body keeps its stored value. That is what lets a client save while one term is administrator-locked: naming a locked term answers <code>422</code> with <code>locked_terms</code>, so the client omits it and its stored window, <code>min_data_days</code> and decay survive until the lock is removed. <code>DELETE</code> resets every term for the org and type to plugin defaults and answers <code>204 No Content</code>; <code>/settings/vm/terms</code> behaves the same way.</p>
+<p><code>PUT</code> creates or updates the terms named in the body; a term omitted from the body keeps its stored value. Each term may be named once — <code>["short","short_term"]</code> answers <code>400</code> naming both spellings, because the two spellings write the same stored term and the second would silently replace the first. That is what lets a client save while one term is administrator-locked: naming a locked term answers <code>422</code> with <code>locked_terms</code>, so the client omits it and its stored window, <code>min_data_days</code> and decay survive until the lock is removed. <code>DELETE</code> resets every term for the org and type to plugin defaults and answers <code>204 No Content</code>; <code>/settings/vm/terms</code> behaves the same way.</p>
 </div>
 <div class="paragraph">
 <p>Required query parameter <code>recommendation_type</code> selects the plugin whose short/medium/long windows are read or updated. It accepts any plugin whose <code>GET /settings/capabilities</code> entry reports <code>supports_terms</code> — <code>container</code>, <code>namespace</code>, <code>node</code>, <code>gpu</code>, <code>pvc</code> and <code>vm</code>. The served OpenAPI document narrows this parameter&#8217;s enum to the enabled plugins implementing the term trait (<code>x-plugin-enum</code>), so a generated client offers only names that answer <code>200</code>; a disabled plugin&#8217;s name is the documented <code>400</code> (<code>recommendation_type must be a plugin that supports terms</code>). The generic route reads and writes the same stored configuration as each plugin&#8217;s dedicated settings route (for VM: <code>/settings/vm/terms</code>); VM keeps its own term vocabulary and defaults (<code>short_term</code>/<code>medium_term</code>/<code>long_term</code>, 7/15/30 days, <code>window_days</code> maximum 90). Use <code>GET /settings/capabilities</code> to see which types are enabled and support terms.</p>
@@ -4774,6 +4782,9 @@ keeps <code>ROS_TAGS_SYNC_MAX_BODY_MIB</code>).</p>
 </div>
 <div class="paragraph">
 <p>GET responses include <code>settings_locked: true</code> and <code>locked_fields: ["*"]</code>. Per-plugin opt-outs use <code>ROS_SETTINGS_LOCKED_VM</code>, <code>ROS_SETTINGS_LOCKED_TERMS</code>, etc. VM sizing thresholds use the dedicated <code>/settings/vm</code> endpoint (not <code>/settings/thresholds?recommendation_type=vm</code>).</p>
+</div>
+<div class="paragraph">
+<p><strong>A variable locks a field only when it holds a non-empty value.</strong> <code>ROS_QUOTA_HEADROOM_PERCENT=</code> (exported, empty) is unset: the compiled default applies, the field stays out of <code>locked_fields</code>, and a tenant <code>PUT</code> naming it answers <code>2xx</code> instead of <code>403</code>. The rule is the same for every environment lock below (thresholds, snapshot, quota, cluster-quota, idle, VM, HCP), so a stray empty value in a deployment file cannot refuse a write it does not override.</p>
 </div>
 </div>
 <div class="sect2">
@@ -5056,7 +5067,7 @@ DELETE /api/cost-management/v1/recommendations/openshift/settings/business-hours
 <p>Overnight windows are allowed: <code>schedule.end_time</code> may be before <code>schedule.start_time</code> (for example Mon–Fri <code>22:00</code>–<code>06:00</code>). The window is half-open <code>[start, end)</code> on the <strong>local wall clock</strong> in the IANA timezone (not elapsed duration; DST may skip or repeat an hour). Samples after midnight belong to the previous calendar day&#8217;s shift (Friday&#8217;s shift includes Saturday morning until <code>end_time</code>). Equal start and end times return <code>400</code>. <code>08:00</code>–<code>17:00</code> in the example below is a typical office window, not the only legal window. PUT may include a non-fatal wrap warning.</p>
 </div>
 <div class="paragraph">
-<p><code>enabled: false</code> keeps the override row but disables business-hours digest generation for that scope. Omitting <code>enabled</code> leaves the stored value unchanged, so a PUT that does not mention the field never enables a scope stored as disabled; a scope with no stored row starts enabled. DELETE removes the override so the scope inherits from cluster or org default.</p>
+<p><code>enabled: false</code> keeps the override row but disables business-hours digest generation for that scope. Omitting <code>enabled</code> leaves the stored value unchanged, so a PUT that does not mention the field never enables a scope stored as disabled; a scope with no stored row starts enabled. <code>"enabled": null</code> answers <code>400</code> — a null names no state, so a client that serialized an unset boolean must omit the key rather than send <code>null</code> (several form serializers do send it, which is why the two cases are separated). DELETE removes the override so the scope inherits from cluster or org default.</p>
 </div>
 <div class="paragraph">
 <p>Example PUT body:</p>
@@ -5088,6 +5099,9 @@ DELETE /api/cost-management/v1/recommendations/openshift/settings/business-hours
 <h4 id="_idle_detection_settings">Idle detection settings</h4>
 <div class="paragraph">
 <p>Per-organization idle detection configuration. PUT accepts partial updates inside <code>idle_detection</code>; DELETE removes tenant overrides and restores environment/compiled defaults. Fields locked by environment variables appear in <code>locked_fields</code> and return <code>403</code> if modified via the API.</p>
+</div>
+<div class="paragraph">
+<p>Each nested object validates against its own vocabulary. <code>thresholds</code> accepts only <code>cpu_utilization_percent</code>, <code>memory_utilization_percent</code>, <code>burst_ratio</code>, <code>minimum_observation_days</code>, <code>gpu_sm_active_basis_points</code>, <code>gpu_dram_active_basis_points</code>, <code>zombie_cpu_millicores</code> and <code>zombie_peak_millicores</code>; <code>exclusions</code> accepts only <code>namespaces</code> and <code>workload_types</code>. A top-level setting placed inside <code>thresholds</code> (for example <code>{"thresholds":{"enabled":false}}</code>) answers <code>400</code> naming the key instead of being dropped — a body is applied exactly as sent or refused, never partly ignored.</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -5857,7 +5871,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-18 11:05:40 +0100
+Last updated 2026-12-18 21:12:29 +0100
 </div>
 </div>
 </body>

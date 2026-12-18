@@ -2339,8 +2339,8 @@ DELETE /api/cost-management/v1/recommendations/openshift/settings/snapshot/cost-
 | `never_restored_days` | `ROS_SNAPSHOT_NEVER_RESTORED_DAYS` | 30 | Never-restored threshold |
 | `stale_days` | `ROS_SNAPSHOT_STALE_DAYS` | 90 | Staleness and redundant age gate |
 | `redundant_threshold` | `ROS_SNAPSHOT_REDUNDANT_THRESHOLD` | 3 | Max snapshots per PVC before redundant |
-| `cost_per_gib_month_usd` | `ROS_SNAPSHOT_COST_PER_GIB_MONTH` | `null` when unset | Monthly $/GiB holding estimate; `null` when neither the tenant nor the env lock sets one |
-| `cost_per_gib_month_usd_source` | — (derived) | `unset` | `tenant`, `env`, or `unset` — which rate is in force |
+| `cost_per_gib_month_usd` | `ROS_SNAPSHOT_COST_PER_GIB_MONTH` | `null` when unset | Monthly $/GiB holding estimate; `null` when neither the tenant nor the env value sets one |
+| `cost_per_gib_month_usd_source` | — (derived) | `unset` | `tenant`, `env`, or `unset` — which org-level rate is in force (a per-cluster cost-model rate is never reported here) |
 | `inventory_fresh_hours` | `ROS_SNAPSHOT_INVENTORY_FRESH_HOURS` | 6 | Hours of fresh inventory for classify/reconcile |
 
 Example GET body for an org that never set the rate (savings are priced from each
@@ -2360,10 +2360,17 @@ cluster's cost-model storage rate, which this org-level endpoint cannot report):
 }
 ----
 
-Once the tenant PUTs a rate (or `ROS_SNAPSHOT_COST_PER_GIB_MONTH` is set) the value
-is a number and the source is `tenant` or `env`. Sending `null` or omitting
-`cost_per_gib_month_usd` on PUT leaves the stored rate untouched, so echoing the
-GET payload back cannot turn an unset rate into an explicit `0.05`.
+Once the tenant PUTs a rate the value is a number and the source is `tenant`. Sending
+`null` or omitting `cost_per_gib_month_usd` on PUT leaves the stored rate untouched, so
+echoing the GET payload back cannot turn an unset rate into an explicit `0.05`.
+
+Precedence is **stored tenant rate → `ROS_SNAPSHOT_COST_PER_GIB_MONTH` → the cluster's
+cost-model storage rate → compiled default**, and the env lock follows the value it
+actually supplies: while the org has no stored rate, an env value is reported as source
+`env`, appears in `locked_fields`, and a PUT naming the field answers `403`; once the org
+has saved a rate, the tenant value wins, the field is *not* in `locked_fields`, and the
+PUT is accepted. The lock is therefore never reported for a field the tenant could still
+change.
 
 Example PUT body (partial update; other fields keep their stored values):
 
@@ -2950,7 +2957,7 @@ PUT /api/cost-management/v1/recommendations/openshift/settings/vm/terms
 DELETE /api/cost-management/v1/recommendations/openshift/settings/vm/terms
 ----
 
-`PUT` creates or updates the terms named in the body and leaves omitted terms untouched, so a save that omits an administrator-locked term keeps its stored row; `DELETE` resets all three terms to defaults (see <<Recommendation term settings>>).
+`PUT` creates or updates the terms named in the body and leaves omitted terms untouched, so a save that omits an administrator-locked term keeps its stored row; `DELETE` resets all three terms to defaults (see <<Recommendation term settings>>). Each term may be named once: a body carrying two spellings of the same term (`["short","short_term"]`) answers `400` naming both, because both map to one stored term and the second would silently replace the first.
 
 Example GET response:
 
@@ -2994,7 +3001,7 @@ PUT /api/cost-management/v1/recommendations/openshift/settings/terms?recommendat
 DELETE /api/cost-management/v1/recommendations/openshift/settings/terms?recommendation_type={container|namespace|node|gpu|pvc|vm}
 ----
 
-`PUT` creates or updates the terms named in the body; a term omitted from the body keeps its stored value. That is what lets a client save while one term is administrator-locked: naming a locked term answers `422` with `locked_terms`, so the client omits it and its stored window, `min_data_days` and decay survive until the lock is removed. `DELETE` resets every term for the org and type to plugin defaults and answers `204 No Content`; `/settings/vm/terms` behaves the same way.
+`PUT` creates or updates the terms named in the body; a term omitted from the body keeps its stored value. Each term may be named once — `["short","short_term"]` answers `400` naming both spellings, because the two spellings write the same stored term and the second would silently replace the first. That is what lets a client save while one term is administrator-locked: naming a locked term answers `422` with `locked_terms`, so the client omits it and its stored window, `min_data_days` and decay survive until the lock is removed. `DELETE` resets every term for the org and type to plugin defaults and answers `204 No Content`; `/settings/vm/terms` behaves the same way.
 
 Required query parameter `recommendation_type` selects the plugin whose short/medium/long windows are read or updated. It accepts any plugin whose `GET /settings/capabilities` entry reports `supports_terms` — `container`, `namespace`, `node`, `gpu`, `pvc` and `vm`. The served OpenAPI document narrows this parameter's enum to the enabled plugins implementing the term trait (`x-plugin-enum`), so a generated client offers only names that answer `200`; a disabled plugin's name is the documented `400` (`recommendation_type must be a plugin that supports terms`). The generic route reads and writes the same stored configuration as each plugin's dedicated settings route (for VM: `/settings/vm/terms`); VM keeps its own term vocabulary and defaults (`short_term`/`medium_term`/`long_term`, 7/15/30 days, `window_days` maximum 90). Use `GET /settings/capabilities` to see which types are enabled and support terms.
 
@@ -3084,6 +3091,8 @@ When `ROS_SETTINGS_LOCKED=true`, tenant settings overrides are ignored on read a
 ----
 
 GET responses include `settings_locked: true` and `locked_fields: ["*"]`. Per-plugin opt-outs use `ROS_SETTINGS_LOCKED_VM`, `ROS_SETTINGS_LOCKED_TERMS`, etc. VM sizing thresholds use the dedicated `/settings/vm` endpoint (not `/settings/thresholds?recommendation_type=vm`).
+
+**A variable locks a field only when it holds a non-empty value.** `ROS_QUOTA_HEADROOM_PERCENT=` (exported, empty) is unset: the compiled default applies, the field stays out of `locked_fields`, and a tenant `PUT` naming it answers `2xx` instead of `403`. The rule is the same for every environment lock below (thresholds, snapshot, quota, cluster-quota, idle, VM, HCP), so a stray empty value in a deployment file cannot refuse a write it does not override.
 
 === Recommendation threshold settings
 
@@ -3333,7 +3342,7 @@ PUT returns `202 Accepted` and triggers asynchronous digest reship (`reship_ros`
 
 Overnight windows are allowed: `schedule.end_time` may be before `schedule.start_time` (for example Mon–Fri `22:00`–`06:00`). The window is half-open `[start, end)` on the **local wall clock** in the IANA timezone (not elapsed duration; DST may skip or repeat an hour). Samples after midnight belong to the previous calendar day's shift (Friday's shift includes Saturday morning until `end_time`). Equal start and end times return `400`. `08:00`–`17:00` in the example below is a typical office window, not the only legal window. PUT may include a non-fatal wrap warning.
 
-`enabled: false` keeps the override row but disables business-hours digest generation for that scope. Omitting `enabled` leaves the stored value unchanged, so a PUT that does not mention the field never enables a scope stored as disabled; a scope with no stored row starts enabled. DELETE removes the override so the scope inherits from cluster or org default.
+`enabled: false` keeps the override row but disables business-hours digest generation for that scope. Omitting `enabled` leaves the stored value unchanged, so a PUT that does not mention the field never enables a scope stored as disabled; a scope with no stored row starts enabled. `"enabled": null` answers `400` — a null names no state, so a client that serialized an unset boolean must omit the key rather than send `null` (several form serializers do send it, which is why the two cases are separated). DELETE removes the override so the scope inherits from cluster or org default.
 
 Example PUT body:
 
@@ -3360,6 +3369,8 @@ Classifies containers as `active`, `idle` (low request-relative utilization), or
 ==== Idle detection settings
 
 Per-organization idle detection configuration. PUT accepts partial updates inside `idle_detection`; DELETE removes tenant overrides and restores environment/compiled defaults. Fields locked by environment variables appear in `locked_fields` and return `403` if modified via the API.
+
+Each nested object validates against its own vocabulary. `thresholds` accepts only `cpu_utilization_percent`, `memory_utilization_percent`, `burst_ratio`, `minimum_observation_days`, `gpu_sm_active_basis_points`, `gpu_dram_active_basis_points`, `zombie_cpu_millicores` and `zombie_peak_millicores`; `exclusions` accepts only `namespaces` and `workload_types`. A top-level setting placed inside `thresholds` (for example `{"thresholds":{"enabled":false}}`) answers `400` naming the key instead of being dropped — a body is applied exactly as sent or refused, never partly ignored.
 
 ----
 GET /api/cost-management/v1/recommendations/openshift/settings/idle-detection

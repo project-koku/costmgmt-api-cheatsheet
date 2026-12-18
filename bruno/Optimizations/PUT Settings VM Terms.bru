@@ -37,6 +37,13 @@ body:json {
   }
 }
 
+docs {
+  Each term may be named once. A body carrying two spellings of the same term
+  (short and short_term) returns 400 naming both: they map to one stored term and
+  the second value would silently replace the first. Omit a locked term: naming
+  it returns 422 with locked_terms.
+}
+
 settings {
   encodeUrl: true
   timeout: 0

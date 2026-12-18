@@ -37,6 +37,10 @@ docs {
   Samples after midnight belong to the previous calendar day's shift. Equal start and
   end times return 400. 08:00–17:00 in this body is a typical office example, not the
   only legal window. PUT may include a non-fatal wrap warning.
+
+  Omitting `enabled` leaves the stored value unchanged, so a PUT that does not mention
+  it never enables a scope stored as disabled. `"enabled": null` returns 400 — a null
+  names no state, so omit the key instead of sending it.
 }
 
 settings {
