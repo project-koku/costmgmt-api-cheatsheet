@@ -3731,7 +3731,7 @@ trigger the snapshot recalculation.</p>
 <div class="sect3">
 <h4 id="_hcp_advisories">HCP advisories</h4>
 <div class="paragraph">
-<p>Live correlator advisories for the org — the serving surface for every HCP advisory verdict (ros-ocp-backend #717, ADR-0349). Requires the <code>hcp</code> plugin. One advisory exists per hosted cluster per window (the rules are predicate-partitioned); the response is unpaginated with a 500-row cap, and rows expire per <code>expiry_h</code>.</p>
+<p>Live correlator advisories for the org — the serving surface for every HCP advisory verdict (ros-ocp-backend #717, ADR-0349). Requires the <code>hcp</code> plugin. One advisory exists per hosted cluster per window. When two rules could claim the same window the outcome is a fixed precedence, never a race between cycles: <code>review_unused_hosted_cluster</code> &gt; <code>schedule_nonprod_sleep</code> &gt; <code>do_not_add_workers_first</code> (ros-ocp-backend #1170, ADR-0349 §3). The order follows key grain — the sleep and zombie rules hold one day-key each, the headroom rule holds 24 hour-keys re-served hourly, so the hour-keyed verdict yields; <code>tune_noisy_webhook</code> is outside the order because it is management-cluster-scoped and holds a disjoint key. A displaced write is counted on <code>rosocp_hcp_advisory_verdict_collisions_total{kept,dropped}</code> and is not counted as a firing. The response is unpaginated with a 500-row cap, and rows expire per <code>expiry_h</code>.</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -5857,7 +5857,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-17 08:34:27 +0100
+Last updated 2026-12-18 11:05:40 +0100
 </div>
 </div>
 </body>

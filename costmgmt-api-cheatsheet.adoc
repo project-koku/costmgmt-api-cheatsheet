@@ -2384,7 +2384,7 @@ trigger the snapshot recalculation.
 
 ==== HCP advisories
 
-Live correlator advisories for the org — the serving surface for every HCP advisory verdict (ros-ocp-backend #717, ADR-0349). Requires the `hcp` plugin. One advisory exists per hosted cluster per window (the rules are predicate-partitioned); the response is unpaginated with a 500-row cap, and rows expire per `expiry_h`.
+Live correlator advisories for the org — the serving surface for every HCP advisory verdict (ros-ocp-backend #717, ADR-0349). Requires the `hcp` plugin. One advisory exists per hosted cluster per window. When two rules could claim the same window the outcome is a fixed precedence, never a race between cycles: `review_unused_hosted_cluster` > `schedule_nonprod_sleep` > `do_not_add_workers_first` (ros-ocp-backend #1170, ADR-0349 §3). The order follows key grain — the sleep and zombie rules hold one day-key each, the headroom rule holds 24 hour-keys re-served hourly, so the hour-keyed verdict yields; `tune_noisy_webhook` is outside the order because it is management-cluster-scoped and holds a disjoint key. A displaced write is counted on `rosocp_hcp_advisory_verdict_collisions_total{kept,dropped}` and is not counted as a firing. The response is unpaginated with a 500-row cap, and rows expire per `expiry_h`.
 
 ----
 GET /api/cost-management/v1/recommendations/openshift/hcp/advisories
