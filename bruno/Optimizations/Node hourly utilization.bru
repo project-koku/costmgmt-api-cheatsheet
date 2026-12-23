@@ -27,13 +27,18 @@ docs {
   Path parameter: node name (e.g. worker-0).
 
   Required query: cluster_uuid (or filter[cluster]).
-  Optional query: term (short_term | medium_term | long_term), days (max 90).
+  Optional query: term (short_term | medium_term | long_term), days / filter[days]
+  (positive integer, values above 90 capped at 90).
 
   The window is [today - days, today]. An explicit days wins; otherwise term sets
   the width from its lookback (container family 1 / 7 / 15 days), floored at the
-  14-day default and capped at 90. An unknown term answers 400. When the anchored
-  window is empty and the node has older hourly rows, the window is re-anchored to
-  the node's newest report_date and meta.stale is true.
+  14-day default and capped at 90. An unknown term answers 400. Any supplied days /
+  filter[days] that is not a positive integer (including empty, whitespace-only,
+  non-numeric, fractional, zero, or negative) also answers 400 naming the
+  parameter and accepted range. When both days spellings are present, both are
+  validated and the flat value wins. When the anchored window is empty and the
+  node has older hourly rows, the window is re-anchored to the node's newest
+  report_date and meta.stale is true.
 
   meta: count, days, window_start, window_end, latest_report_date (null when the
   node has no hourly rows), stale.

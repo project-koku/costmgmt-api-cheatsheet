@@ -1,0 +1,44 @@
+meta {
+  name: VM hourly activity - invalid flat days (400)
+  type: http
+  seq: 254
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/vm/hourly-activity?cluster_uuid=CLUSTER_UUID&vm_name=my-vm&namespace=my-namespace&days=abc
+  body: none
+  auth: inherit
+}
+
+params:query {
+  cluster_uuid: CLUSTER_UUID
+  vm_name: my-vm
+  namespace: my-namespace
+  days: abc
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+}
+
+docs {
+  A present flat days value must be a positive integer. This request answers 400
+  instead of silently using the 14-day default. The message names the parameter
+  and the accepted range; values above 90 are capped, not rejected.
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 400
+}
+
+tests {
+  test("error names flat days and the accepted range", function() {
+    expect(res.body.status).to.equal("error");
+    expect(res.body.message).to.equal('invalid days value: "abc" (valid: positive integer >= 1; values above 90 are capped at 90)');
+  });
+}

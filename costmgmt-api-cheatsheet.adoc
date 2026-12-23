@@ -1795,9 +1795,9 @@ GET /api/cost-management/v1/recommendations/openshift/node/{node-name}/hourly-ut
 GET /api/cost-management/v1/recommendations/openshift/node/{node-name}/hourly-utilization?cluster_uuid=CLUSTER_UUID&days=30
 ----
 
-Required: path parameter `node-name`, query parameter `cluster_uuid` (or `filter[cluster]`). Optional: `term` (`short_term` / `medium_term` / `long_term`) and `days` (max 90). The series carries no cluster column, so the filter must resolve to **one** readable cluster — an ambiguous alias answers `400` (see <<cluster-filter,cluster filter>>).
+Required: path parameter `node-name`, query parameter `cluster_uuid` (or `filter[cluster]`). Optional: `term` (`short_term` / `medium_term` / `long_term`) and `days` / `filter[days]` (positive integer, values above 90 capped at 90). The series carries no cluster column, so the filter must resolve to **one** readable cluster — an ambiguous alias answers `400` (see <<cluster-filter,cluster filter>>).
 
-The window is `[today - days, today]`. An explicit `days` wins; otherwise `term` sets the width from its lookback (container family: 1 / 7 / 15 days), floored at one week (so `short_term` reads 7 days, not a single grid row) and capped at 90; no term keeps the 14-day default. An unknown `term` is a `400`. When the anchored window is empty and the node has older hourly rows, the same-width window is re-anchored to the node's newest `report_date` instead of returning an empty series.
+The window is `[today - days, today]`. An explicit `days` wins; otherwise `term` sets the width from its lookback (container family: 1 / 7 / 15 days), floored at one week (so `short_term` reads 7 days, not a single grid row) and capped at 90; no term keeps the 14-day default. An unknown `term` is a `400`. A present `days` / `filter[days]` that is not a positive integer — including empty, whitespace-only, non-numeric, fractional, zero, or negative values — is also a `400` naming the parameter and accepted range, never a silent fallback to another window. When both spellings are present, both are validated and the flat value wins. When the anchored window is empty and the node has older hourly rows, the same-width window is re-anchored to the node's newest `report_date` instead of returning an empty series.
 
 `meta` returns `count`, `days`, `window_start`, `window_end`, `latest_report_date` (`null` when the node has no hourly rows) and `stale` (true when the window was re-anchored). Each data point returns `report_date`, `hour` (0–23), `cpu_usage_p95_mc`, `mem_usage_p95_kib`, `sample_count`, `max_pod_count`. Data is stored in `hourly_node_digests`; retention controlled by `ROS_HOURLY_NODE_DIGESTS_RETENTION_DAYS` (default 90).
 
@@ -2707,9 +2707,9 @@ GET /api/cost-management/v1/recommendations/openshift/vm/hourly-activity?cluster
 GET /api/cost-management/v1/recommendations/openshift/vm/hourly-activity?cluster_uuid=CLUSTER_UUID&vm_name=my-vm&namespace=my-namespace&days=30
 ----
 
-Required: `cluster_uuid` (or `filter[cluster]`), `vm_name`, `namespace`. Optional: `term` (`short_term` / `medium_term` / `long_term`) and `days` (max 90).
+Required: `cluster_uuid` (or `filter[cluster]`), `vm_name`, `namespace`. Optional: `term` (`short_term` / `medium_term` / `long_term`) and `days` / `filter[days]` (positive integer, values above 90 capped at 90).
 
-The window is `[today - days, today]`. An explicit `days` wins; otherwise `term` sets the width from its lookback (VM plugin: 7 / 15 / 30 days), floored at one week and capped at 90; no term keeps the 14-day default. An unknown `term` is a `400`. When the anchored window is empty and the VM has older hourly rows, the same-width window is re-anchored to the VM's newest `report_date` instead of returning an empty series.
+The window is `[today - days, today]`. An explicit `days` wins; otherwise `term` sets the width from its lookback (VM plugin: 7 / 15 / 30 days), floored at one week and capped at 90; no term keeps the 14-day default. An unknown `term` is a `400`. A present `days` / `filter[days]` that is not a positive integer — including empty, whitespace-only, non-numeric, fractional, zero, or negative values — is also a `400` naming the parameter and accepted range, never a silent fallback to another window. When both spellings are present, both are validated and the flat value wins. When the anchored window is empty and the VM has older hourly rows, the same-width window is re-anchored to the VM's newest `report_date` instead of returning an empty series.
 
 *RBAC:* cluster and project, like the list. A `namespace` outside the caller's `openshift.project` grant answers `200` with an empty series, and the re-anchor probe is not run for it.
 
