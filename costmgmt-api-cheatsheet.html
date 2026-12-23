@@ -1177,7 +1177,7 @@ instead of parsing <code>message</code>:</p>
 | <code>422</code> | handler | <code>PUT /settings/terms</code> and <code>PUT /settings/vm/terms</code>: a term named in the body is locked by an administrator environment variable. |
 | <code>429</code> | rate limiter | Too many requests. |
 | <code>500</code> | handler | A defect or an internal invariant — not a dependency. <code>/vm</code> answers it when the pagination cursor cannot be built; <code>/instance-types</code> when a resolved cluster id is not a UUID. |
-| <code>503</code> | handler | The store behind the read is unavailable — the connection is down, the query failed, or the pool was nil at entry. Retryable. The body names the cause: <code>unable to fetch records from database</code> on most reads, <code>database connection unavailable</code> where the handler checks the pool first, and the driver error on <code>/instance-types</code>. |</p>
+| <code>503</code> | handler | The store behind the read is unavailable — the connection is down, the query failed, or the pool was nil at entry. Retryable. The body names the cause: <code>unable to fetch records from database</code> on most reads, <code>database connection unavailable</code> where the handler checks the pool first, <code>unable to fetch cluster namespaces</code> when the cluster-detail namespace read fails, and the driver error on <code>/instance-types</code>. |</p>
 </div>
 <div class="paragraph">
 <p>The <code>500</code>/<code>503</code> split is deliberate and matches Cost Management upstream. A
@@ -2556,6 +2556,14 @@ term leaves the nest unchanged. Deep paging stays on the
 namespace list — the detail body has no second cursor.</p>
 </li>
 </ul>
+</div>
+<div class="paragraph">
+<p>Namespace-read validation is not flattened into a dependency failure:
+<code>GET &#8230;&#8203;/clusters/prod-east?start_date=abc</code> answers the same <code>400</code> body as
+<code>GET &#8230;&#8203;/namespaces?start_date=abc</code> (<code>invalid start_date format, use YYYY-MM-DD</code>).
+If the namespace rows themselves cannot be read, the detail answers <code>503</code> with
+<code>unable to fetch cluster namespaces</code>, so the client can distinguish a bad filter
+from an unavailable store.</p>
 </div>
 </div>
 <div class="sect2">
@@ -5871,7 +5879,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-23 12:04:16 +0100
+Last updated 2026-12-23 13:45:38 +0100
 </div>
 </div>
 </body>

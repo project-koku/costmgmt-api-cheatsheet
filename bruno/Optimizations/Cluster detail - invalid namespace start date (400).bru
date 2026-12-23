@@ -1,0 +1,41 @@
+meta {
+  name: Cluster detail - invalid namespace start date (400)
+  type: http
+  seq: 258
+}
+
+get {
+  url: {{baseURL}}/recommendations/openshift/clusters/{{cluster}}?start_date=abc
+  body: none
+  auth: inherit
+}
+
+params:query {
+  start_date: abc
+}
+
+headers {
+  x-rh-identity: {{xRhIdentity}}
+}
+
+vars:pre-request {
+  cluster: prod-east
+}
+
+docs {
+  #1225: the detail builds its namespaces[] through the namespace query mapper.
+  A malformed namespace date is therefore the same 400 as on the namespaces
+  list, not a flattened 503. A genuine namespace-row read failure remains 503
+  with message "unable to fetch cluster namespaces".
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+
+assert {
+  res.status: eq 400
+  res.body.status: eq error
+  res.body.message: eq invalid start_date format, use YYYY-MM-DD
+}

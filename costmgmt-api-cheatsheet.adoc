@@ -666,7 +666,7 @@ instead of parsing `message`:
 | `422` | handler | `PUT /settings/terms` and `PUT /settings/vm/terms`: a term named in the body is locked by an administrator environment variable. |
 | `429` | rate limiter | Too many requests. |
 | `500` | handler | A defect or an internal invariant — not a dependency. `/vm` answers it when the pagination cursor cannot be built; `/instance-types` when a resolved cluster id is not a UUID. |
-| `503` | handler | The store behind the read is unavailable — the connection is down, the query failed, or the pool was nil at entry. Retryable. The body names the cause: `unable to fetch records from database` on most reads, `database connection unavailable` where the handler checks the pool first, and the driver error on `/instance-types`. |
+| `503` | handler | The store behind the read is unavailable — the connection is down, the query failed, or the pool was nil at entry. Retryable. The body names the cause: `unable to fetch records from database` on most reads, `database connection unavailable` where the handler checks the pool first, `unable to fetch cluster namespaces` when the cluster-detail namespace read fails, and the driver error on `/instance-types`. |
 
 The `500`/`503` split is deliberate and matches Cost Management upstream. A
 database that cannot be reached is a **dependency** failure, and Koku says so
@@ -1586,6 +1586,13 @@ ambiguous `400`) returns the same row plus:
   `namespaces[]` (the projection and the subtraction cannot both hold); excluding any other
   term leaves the nest unchanged. Deep paging stays on the
   namespace list — the detail body has no second cursor.
+
+Namespace-read validation is not flattened into a dependency failure:
+`GET .../clusters/prod-east?start_date=abc` answers the same `400` body as
+`GET .../namespaces?start_date=abc` (`invalid start_date format, use YYYY-MM-DD`).
+If the namespace rows themselves cannot be read, the detail answers `503` with
+`unable to fetch cluster namespaces`, so the client can distinguish a bad filter
+from an unavailable store.
 
 === GPU recommendations hub (summary)
 
