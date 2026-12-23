@@ -666,7 +666,7 @@ instead of parsing `message`:
 | `422` | handler | `PUT /settings/terms` and `PUT /settings/vm/terms`: a term named in the body is locked by an administrator environment variable. |
 | `429` | rate limiter | Too many requests. |
 | `500` | handler | A defect or an internal invariant — not a dependency. `/vm` answers it when the pagination cursor cannot be built; `/instance-types` when a resolved cluster id is not a UUID. |
-| `503` | handler | The store behind the read is unavailable — the connection is down, the query failed, or the pool was nil at entry. Retryable. The body names the cause: `unable to fetch records from database` on most reads, `database connection unavailable` where the handler checks the pool first, `unable to fetch cluster namespaces` when the cluster-detail namespace read fails, and the driver error on `/instance-types`. |
+| `503` | handler | A store the operation needs is unavailable; retryable. Public reads treat a failed read query as dependency loss. The body names the cause: `unable to fetch records from database` on most reads, `database connection unavailable` where the handler checks the pool first, `unable to fetch cluster namespaces` when the cluster-detail namespace read fails, and the driver error on `/instance-types`. |
 
 The `500`/`503` split is deliberate and matches Cost Management upstream. A
 database that cannot be reached is a **dependency** failure, and Koku says so
@@ -677,7 +677,36 @@ reach my database". Every Optimizations read follows that reading: 69 operations
 answer `503` for a failed read, and only the two genuine handler defects above
 keep `500`.
 
-`openapi.json` documents each operation's set, and a repository test
+The internal service-account operations are not in `openapi.json`; their
+contract lives here. Five handler paths across four operations classify
+failures from their PostgreSQL-backed work after authentication and request
+validation: a retryable dependency failure answers `503`, and every other
+failure answers
+`500`. The classifier walks wrapped
+causes (network/connection failures, timeouts, and selected PostgreSQL
+availability errors), not error text. Validation, configuration, invariant,
+mapping, and unknown failures therefore remain `500`; authentication,
+validation, feature-gate, and org-allowlist responses keep their existing
+`400`/`401`/`403`/`404` semantics.
+
+Every classified error body below has exactly the `status` and `message`
+fields:
+
+| Operation | `503` dependency `message` | `500` non-dependency `message` |
+|---|---|---|
+| `GET /internal/tags/status` — catalog read | `failed to read tag status` | same |
+| `GET /internal/tags/status` — sync-metadata read | `failed to read tag sync status` | same |
+| `POST /internal/tags/sync` | `failed to sync tags` | same |
+| `POST /internal/cost-groups/sync` | `failed to sync cost groups` | same |
+| `POST /internal/backfill-gpu-timeslicing` | `database connection unavailable` | `err.Error()` from the failed discovery operation |
+
+A nil provider or sync service remains `500`; the GPU handler's existing
+nil-pool guard remains `503` with
+`{"status":"error","message":"database connection unavailable"}`. GPU
+per-cluster failures keep their existing log-and-continue behavior and are not
+part of this handler-visible classification.
+
+`openapi.json` documents each public operation's set, and a repository test
 (`internal/api/openapi_status_codes_test.go`) fails when a handler can answer a
 code its operation omits, or an operation lists a code no handler path and no
 middleware produces — so the document cannot drift from the code again.
@@ -826,6 +855,14 @@ Example response excerpt:
 }
 ----
 
+Org/cluster discovery failures follow the internal error contract in
+<<status-code-contract>>: a dependency failure answers `503` with
+`{"status":"error","message":"database connection unavailable"}`; any
+other discovery failure answers `500` with the underlying error in `message`.
+The existing nil-pool guard also answers `503`. A failure inside one cluster is
+logged and processing continues, so the final `200` can report fewer
+`clusters_processed` than requested.
+
 ==== Tag sync status (internal)
 
 Per-org tag catalog metadata: which tag keys are known and the last sync time. Service-account bearer token required (same auth as tag sync). Requires `ROS_TAGS_ENABLED`.
@@ -835,6 +872,12 @@ GET /api/cost-management/v1/internal/tags/status?org_id=1234567
 ----
 
 Required: `org_id`. Response includes `tag_keys` (array of known keys), `source` (`"api"` or `"db"`), and `synced_at` timestamp (API mode only).
+
+The catalog read and, in API mode, the sync-metadata read classify failures
+independently under <<status-code-contract>>: dependency failures answer `503`
+with `failed to read tag status` or `failed to read tag sync status`; other
+failures keep the same message and answer `500`. A nil tag provider or sync
+service remains a `500` configuration failure.
 
 ==== Cost-groups sync (internal)
 
@@ -859,6 +902,11 @@ Example body:
 ----
 
 Entries are exact namespaces or `%`-wildcard prefixes (`is_prefix`); `system_default` is provenance only — both exclude identically in the W3 zombie rule's platform split. Exact entries containing whitespace are rejected (HTTP 400) for the whole payload. Response: `200 OK` with `{"updated": N}`.
+
+Sync failures follow the internal error contract in <<status-code-contract>>:
+a dependency failure answers `503` with `failed to sync cost groups`; any other
+failure answers `500` with the same message. A nil sync service remains a `500`
+configuration failure.
 
 Savings summary response excerpt:
 

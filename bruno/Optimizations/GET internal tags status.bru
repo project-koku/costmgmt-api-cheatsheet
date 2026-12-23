@@ -26,6 +26,13 @@ docs {
   Requires service-account bearer token auth. Gated by ROS_TAGS_ENABLED.
 
   Required query: org_id.
+
+  Failure contract: the catalog read and, in API mode, the sync-metadata
+  read classify errors independently. A retryable dependency failure answers
+  503 with {"status":"error","message":"failed to read tag status"} or
+  {"status":"error","message":"failed to read tag sync status"}. Any
+  other failure answers 500 with the same message. A nil tag provider or
+  sync service remains a 500 configuration failure.
 }
 
 settings {

@@ -1177,7 +1177,7 @@ instead of parsing <code>message</code>:</p>
 | <code>422</code> | handler | <code>PUT /settings/terms</code> and <code>PUT /settings/vm/terms</code>: a term named in the body is locked by an administrator environment variable. |
 | <code>429</code> | rate limiter | Too many requests. |
 | <code>500</code> | handler | A defect or an internal invariant — not a dependency. <code>/vm</code> answers it when the pagination cursor cannot be built; <code>/instance-types</code> when a resolved cluster id is not a UUID. |
-| <code>503</code> | handler | The store behind the read is unavailable — the connection is down, the query failed, or the pool was nil at entry. Retryable. The body names the cause: <code>unable to fetch records from database</code> on most reads, <code>database connection unavailable</code> where the handler checks the pool first, <code>unable to fetch cluster namespaces</code> when the cluster-detail namespace read fails, and the driver error on <code>/instance-types</code>. |</p>
+| <code>503</code> | handler | A store the operation needs is unavailable; retryable. Public reads treat a failed read query as dependency loss. The body names the cause: <code>unable to fetch records from database</code> on most reads, <code>database connection unavailable</code> where the handler checks the pool first, <code>unable to fetch cluster namespaces</code> when the cluster-detail namespace read fails, and the driver error on <code>/instance-types</code>. |</p>
 </div>
 <div class="paragraph">
 <p>The <code>500</code>/<code>503</code> split is deliberate and matches Cost Management upstream. A
@@ -1190,7 +1190,40 @@ answer <code>503</code> for a failed read, and only the two genuine handler defe
 keep <code>500</code>.</p>
 </div>
 <div class="paragraph">
-<p><code>openapi.json</code> documents each operation&#8217;s set, and a repository test
+<p>The internal service-account operations are not in <code>openapi.json</code>; their
+contract lives here. Five handler paths across four operations classify
+failures from their PostgreSQL-backed work after authentication and request
+validation: a retryable dependency failure answers <code>503</code>, and every other
+failure answers
+<code>500</code>. The classifier walks wrapped
+causes (network/connection failures, timeouts, and selected PostgreSQL
+availability errors), not error text. Validation, configuration, invariant,
+mapping, and unknown failures therefore remain <code>500</code>; authentication,
+validation, feature-gate, and org-allowlist responses keep their existing
+<code>400</code>/<code>401</code>/<code>403</code>/<code>404</code> semantics.</p>
+</div>
+<div class="paragraph">
+<p>Every classified error body below has exactly the <code>status</code> and <code>message</code>
+fields:</p>
+</div>
+<div class="paragraph">
+<p>| Operation | <code>503</code> dependency <code>message</code> | <code>500</code> non-dependency <code>message</code> |
+|---|---|---|
+| <code>GET /internal/tags/status</code> — catalog read | <code>failed to read tag status</code> | same |
+| <code>GET /internal/tags/status</code> — sync-metadata read | <code>failed to read tag sync status</code> | same |
+| <code>POST /internal/tags/sync</code> | <code>failed to sync tags</code> | same |
+| <code>POST /internal/cost-groups/sync</code> | <code>failed to sync cost groups</code> | same |
+| <code>POST /internal/backfill-gpu-timeslicing</code> | <code>database connection unavailable</code> | <code>err.Error()</code> from the failed discovery operation |</p>
+</div>
+<div class="paragraph">
+<p>A nil provider or sync service remains <code>500</code>; the GPU handler&#8217;s existing
+nil-pool guard remains <code>503</code> with
+<code>{"status":"error","message":"database connection unavailable"}</code>. GPU
+per-cluster failures keep their existing log-and-continue behavior and are not
+part of this handler-visible classification.</p>
+</div>
+<div class="paragraph">
+<p><code>openapi.json</code> documents each public operation&#8217;s set, and a repository test
 (<code>internal/api/openapi_status_codes_test.go</code>) fails when a handler can answer a
 code its operation omits, or an operation lists a code no handler path and no
 middleware produces — so the document cannot drift from the code again.</p>
@@ -1420,6 +1453,15 @@ POST /api/cost-management/v1/internal/backfill-gpu-timeslicing?org_id=1234567&am
 }</code></pre>
 </div>
 </div>
+<div class="paragraph">
+<p>Org/cluster discovery failures follow the internal error contract in
+<a href="#status-code-contract">What each failure class answers</a>: a dependency failure answers <code>503</code> with
+<code>{"status":"error","message":"database connection unavailable"}</code>; any
+other discovery failure answers <code>500</code> with the underlying error in <code>message</code>.
+The existing nil-pool guard also answers <code>503</code>. A failure inside one cluster is
+logged and processing continues, so the final <code>200</code> can report fewer
+<code>clusters_processed</code> than requested.</p>
+</div>
 </div>
 <div class="sect3">
 <h4 id="_tag_sync_status_internal">Tag sync status (internal)</h4>
@@ -1433,6 +1475,13 @@ POST /api/cost-management/v1/internal/backfill-gpu-timeslicing?org_id=1234567&am
 </div>
 <div class="paragraph">
 <p>Required: <code>org_id</code>. Response includes <code>tag_keys</code> (array of known keys), <code>source</code> (<code>"api"</code> or <code>"db"</code>), and <code>synced_at</code> timestamp (API mode only).</p>
+</div>
+<div class="paragraph">
+<p>The catalog read and, in API mode, the sync-metadata read classify failures
+independently under <a href="#status-code-contract">What each failure class answers</a>: dependency failures answer <code>503</code>
+with <code>failed to read tag status</code> or <code>failed to read tag sync status</code>; other
+failures keep the same message and answer <code>500</code>. A nil tag provider or sync
+service remains a <code>500</code> configuration failure.</p>
 </div>
 </div>
 <div class="sect3">
@@ -1462,6 +1511,12 @@ POST /api/cost-management/v1/internal/backfill-gpu-timeslicing?org_id=1234567&am
 </div>
 <div class="paragraph">
 <p>Entries are exact namespaces or <code>%</code>-wildcard prefixes (<code>is_prefix</code>); <code>system_default</code> is provenance only — both exclude identically in the W3 zombie rule&#8217;s platform split. Exact entries containing whitespace are rejected (HTTP 400) for the whole payload. Response: <code>200 OK</code> with <code>{"updated": N}</code>.</p>
+</div>
+<div class="paragraph">
+<p>Sync failures follow the internal error contract in <a href="#status-code-contract">What each failure class answers</a>:
+a dependency failure answers <code>503</code> with <code>failed to sync cost groups</code>; any other
+failure answers <code>500</code> with the same message. A nil sync service remains a <code>500</code>
+configuration failure.</p>
 </div>
 <div class="paragraph">
 <p>Savings summary response excerpt:</p>
@@ -5879,7 +5934,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-23 13:45:38 +0100
+Last updated 2026-12-23 16:01:15 +0100
 </div>
 </div>
 </body>

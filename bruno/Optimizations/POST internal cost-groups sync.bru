@@ -49,6 +49,11 @@ docs {
 
   Set serviceAccountToken in environment (projected SA JWT or
   ROS_SERVICE_TOKEN).
+
+  Failure contract: a retryable dependency failure answers 503 with
+  {"status":"error","message":"failed to sync cost groups"}; any other
+  failure answers 500 with the same message. A nil sync service remains a 500
+  configuration failure.
 }
 
 vars:pre-request {
