@@ -16,8 +16,12 @@ headers {
 
 docs {
   filter[quota_name] — Kubernetes ResourceQuota object name (alias filter[resource_quota_name]).
+  filter[recommendation_type] — tighten | raise | optimal | none | unknown.
+  filter[risk_level] — high | medium | low | none | unknown.
+
   order_by — quota_name, utilization, risk_level, namespace, or estimated_monthly_savings.
   order_how — asc or desc (default desc for utilization).
+  Unknown/non-computable utilization, risk, and savings sort last in both directions.
 }
 
 settings {

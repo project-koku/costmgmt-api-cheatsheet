@@ -19,12 +19,13 @@ docs {
   - filter[project] — CRQs whose namespaces membership includes the value (filter[namespace] alias)
   - filter[cluster] — cluster UUID
   - filter[cluster_quota_name] — aliases: filter[cluster_resource_quota], filter[crq]
-  - filter[recommendation_type] — tighten | raise | optimal | none
-  - filter[risk_level] — high | medium | low | none
+  - filter[recommendation_type] — tighten | raise | optimal | none | unknown
+  - filter[risk_level] — high | medium | low | none | unknown
 
   Sorting:
   - order_by=cluster_quota_name | utilization | risk_level | estimated_monthly_savings
   - order_how=asc | desc (default desc)
+  - Unknown/non-computable utilization, risk, and savings sort last in both directions.
 }
 
 settings {

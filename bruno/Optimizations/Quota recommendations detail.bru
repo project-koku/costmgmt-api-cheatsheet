@@ -17,7 +17,12 @@ headers {
 docs {
   Required: cluster_uuid, namespace (aliases: filter[cluster], filter[project]).
   Optional: quota_name (alias filter[resource_quota_name]) when multiple ResourceQuota objects exist in a namespace.
-  Response includes quota_hard/used/recommended (CPU, memory, storage, pods), utilization, notifications (codes 70-72), and history[] per resource.
+  Response includes quota_hard/used/recommended, utilization, notifications (codes 70-72),
+  detail explanation.recommendation_reason, and history[] per resource. quota_used is omitted
+  when no public resource is applicable; applicable fields are emitted and non-applicable
+  fields omitted, with null=applicable-but-unknown and 0=observed zero.
+  Presence-aware backends always emit history[].current_used as null or a value;
+  pre-#1233 backends may omit it, which also means unknown.
 }
 
 settings {

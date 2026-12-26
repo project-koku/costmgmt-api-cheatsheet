@@ -1980,7 +1980,16 @@ When RBAC is enabled, list results are scoped to clusters the caller may read (`
 
 The first ingestion cycle after enabling quota collects namespace quota snapshots; recommendations that depend on container aggregates may appear from the **second** cycle onward when container CSV is present in the payload.
 
-Object-count metrics (`objectcounts.*` / aggregated `object_count_*` in operator CSVs) are ingested internally but are **not** exposed in API `quota_hard` / `quota_used` / `utilization` fields. High object-count utilization still drives `raise` / `high` `risk_level` and notification code **72** (`QUOTA_BLOCKING`); object-count capacity is not monetized in `estimated_savings`.
+Object-count metrics (`objectcounts.*` / aggregated `object_count_*` in operator CSVs) are ingested internally but are **not** exposed in API `quota_hard` / `quota_used` / `utilization` fields. Known high object-count utilization still drives `raise` / `high` `risk_level` and notification code **72** (`QUOTA_BLOCKING`); object-count capacity is not monetized in `estimated_savings`.
+
+`quota_used` preserves observed presence rather than coercing unknown to zero:
+
+* the whole object is omitted when no public resource is applicable (object-count state alone cannot create it);
+* when present, each applicable public field is emitted and non-applicable fields are omitted. The possible fields are `cpu_request_millicores`, `cpu_limit_millicores`, `memory_request_bytes`, `memory_limit_bytes`, `storage_request_bytes`, and `pods`;
+* a `null` field is applicable but unknown (including legacy ambiguous zeroes), while `0` is an observed zero;
+* unknown operands cannot create headroom, capacity, savings, notifications, grouped totals, history, or trends. Namespace CPU/memory formulas can still use independently complete container aggregates.
+
+A participating unknown normally produces `recommendation_type: unknown` and `risk_level: unknown`; an independent known-high signal can still yield `raise`/`high`. If only internal object-count usage is unknown, the final verdict/reason remain `unknown` / `object_count_used_unknown` while independently complete public capacity and monetary savings survive. Detail `explanation.recommendation_reason` distinguishes `used_unknown` from `object_count_used_unknown`. Savings-eligible rows therefore include complete public tightening formulas, not only rows whose final verdict is `tighten`.
 
 ----
 GET /api/cost-management/v1/recommendations/openshift/quota/
@@ -2002,8 +2011,8 @@ Available filters:
 * `filter[project]` — namespace name (exact match)
 * `filter[tag:<key>]` — namespace tag (requires `ROS_TAGS_ENABLED=true`)
 * `filter[quota_name]` — ResourceQuota object name (alias `filter[resource_quota_name]`)
-* `filter[recommendation_type]` — `tighten`, `raise`, `optimal`, or `none` (no recommendation generated yet)
-* `filter[risk_level]` — `high`, `medium`, `low`, or `none`
+* `filter[recommendation_type]` — `tighten`, `raise`, `optimal`, `none`, or `unknown` (`unknown` means a participating used input is not known; it is not an observed zero)
+* `filter[risk_level]` — `high`, `medium`, `low`, `none`, or `unknown`
 * `group_by[cluster]` or `group_by[project]` — aggregate rows (mutually exclusive)
 * `order_by` — `quota_name`, `utilization`, `risk_level`, `namespace`, or `estimated_monthly_savings`
 * `order_how` — `asc` or `desc` (default `desc` for utilization)
@@ -2025,6 +2034,8 @@ Keyset next page:
 GET /api/cost-management/v1/recommendations/openshift/quota/?limit=20&after=<meta.next_cursor>
 ----
 
+For `order_by=utilization`, `risk_level`, and `estimated_monthly_savings`, unknown or non-computable values sort after every known value in **both** `asc` and `desc` directions. `risk_level=unknown` sorts after `none`. Grouped totals omit incomplete member aggregates rather than presenting a partial SUM as complete. Cursors carry the nullable sort state and direction/mode, so do not mix them across a changed sort.
+
 Example response snippet:
 
 [source,json]
@@ -2041,13 +2052,27 @@ Example response snippet:
       "risk_level": "low",
       "quota_hard": {
         "cpu_request_millicores": 100000,
-        "cpu_limit_millicores": null,
-        "memory_request_bytes": null,
-        "memory_limit_bytes": null
+        "cpu_limit_millicores": 200000,
+        "memory_request_bytes": 107374182400,
+        "memory_limit_bytes": null,
+        "storage_request_bytes": 536870912000,
+        "pods": 500
       },
-      "quota_used": { "cpu_request_millicores": 25000 },
+      "quota_used": {
+        "cpu_request_millicores": 25000,
+        "cpu_limit_millicores": null,
+        "memory_request_bytes": 0,
+        "memory_limit_bytes": null,
+        "storage_request_bytes": 0,
+        "pods": 42
+      },
       "quota_recommended": { "cpu_request_millicores": 36000 },
-      "utilization": { "cpu_request_percent": 25.0 },
+      "utilization": {
+        "cpu_request_percent": 25.0,
+        "memory_request_percent": 0.0,
+        "storage_request_percent": 0.0,
+        "pods_percent": 8.4
+      },
       "capacity_freed": { "cpu_millicores": 64000, "memory_bytes": 0 },
       "estimated_savings": { "value": "12.34", "units": "USD" },
       "last_observed_at": "2026-05-28T12:00:00Z"
@@ -2075,7 +2100,7 @@ Code **73** (`CLUSTER_QUOTA_AT_CAPACITY`) applies to ClusterResourceQuota rows o
 
 `GET /api/cost-management/v1/recommendations/openshift/quota/detail` returns one recommendation object (not wrapped in `data`). Required query parameters: `cluster_uuid`, `namespace` (alias `filter[project]`). Optional: `quota_name` (alias `filter[resource_quota_name]`) when multiple ResourceQuota objects exist in the namespace. Because it renders one object, `filter[cluster]` must resolve to one readable cluster; an alias matching several answers `400` (see <<cluster-filter,cluster filter>>).
 
-The response includes the same fields as a list row plus `headroom_basis_points` and a `history[]` array of per-resource snapshots for trend charts. Each history entry includes `recorded_at`, `resource`, `recommendation_type`, `risk_level`, and optional `recommended_hard`, `current_hard`, `current_used`, and `utilization_percent` from the previous observation.
+The response includes the same fields as a list row plus `headroom_basis_points` and a `history[]` array of per-resource snapshots for trend charts. Each history entry includes `recorded_at`, `resource`, `recommendation_type`, and `risk_level`. Presence-aware backends always emit `current_used`: `0` is an observed zero, while `null` means unknown or ambiguous legacy state. Pre-#1233 backends may omit `current_used`; consumers must treat that omission as unknown too. `recommended_hard`, `current_hard`, and `utilization_percent` remain optional. Detail `explanation.recommendation_reason` is `used_unknown` or `object_count_used_unknown` when applicable.
 
 Example detail request:
 
@@ -2119,7 +2144,7 @@ GET /api/cost-management/v1/recommendations/openshift/quota/{quota-id}/trend?sta
 
 Path parameter: `quota-id` (quota recommendation UUID). Optional query: `start_date` (YYYY-MM-DD, default 30 days ago), `end_date` (YYYY-MM-DD, default today).
 
-Each data point returns `date`, `cpu_request_hard_millicores`, `cpu_request_used_millicores`, `memory_request_hard_bytes`, `memory_request_used_bytes`. Values are nullable when the metric was not collected on that date. Data is sourced from `daily_namespace_quota_digests`.
+Each data point returns `date`, `cpu_request_hard_millicores`, `cpu_request_used_millicores`, `memory_request_hard_bytes`, `memory_request_used_bytes`. Used fields are emitted for every point: `null` means unknown (including a legacy ambiguous zero), while `0` is an observed zero. Hard fields are nullable when not collected on that date. Data is sourced from `daily_namespace_quota_digests`; an unknown used value must not be plotted as zero usage or zero headroom.
 
 === ClusterResourceQuota recommendations
 
@@ -2143,8 +2168,8 @@ Available filters:
 * `filter[cluster]` — UUID (exact) or alias (case-insensitive substring). On this list every matching cluster's rows are returned; the `/detail` route renders one CRQ, so there the filter must resolve to one cluster or it answers `400` (see <<cluster-filter,cluster filter>>)
 * `filter[cluster_quota_name]` — CRQ object name (aliases: `filter[cluster_resource_quota]`, `filter[crq]`)
 * `filter[project]` — namespace that belongs to the CRQ selector (`filter[namespace]` accepted as alias)
-* `filter[recommendation_type]` — `tighten`, `raise`, `optimal`, or `none`
-* `filter[risk_level]` — `high`, `medium`, `low`, or `none`
+* `filter[recommendation_type]` — `tighten`, `raise`, `optimal`, `none`, or `unknown`
+* `filter[risk_level]` — `high`, `medium`, `low`, `none`, or `unknown`
 * `filter[tag:<key>]` — namespace label filter (requires `ROS_TAGS_ENABLED=true`; CRQs whose namespace selector includes a matching label)
 * `group_by[cluster]` — aggregate rows per cluster (returns `count`, summed `estimated_savings`, and summed `capacity_freed` per cluster; mutually exclusive with per-CRQ list fields such as `cluster_quota_name`)
 * `order_by` — `cluster_quota_name`, `utilization`, `risk_level`, or `estimated_monthly_savings`
@@ -2152,7 +2177,9 @@ Available filters:
 * `limit` (1–100, default 20), `offset` (default 0)
 * `after` — keyset cursor from `meta.next_cursor` (ignores `offset` when set); see pagination docs
 
-Detail endpoint returns one CRQ recommendation object (not wrapped in `data`). The response includes a `history` array of per-resource snapshots (`recorded_at`, `resource`, `recommendation_type`, `risk_level`, and optional hard/used/utilization fields) for trend charts.
+Detail endpoint returns one CRQ recommendation object (not wrapped in `data`). The response includes a `history` array of per-resource snapshots for trend charts. Presence-aware backends always emit `current_used` with `0` versus `null` preserved; pre-#1233 backends may omit it, which also means unknown. Other hard/utilization fields remain optional. Detail `explanation.recommendation_reason` distinguishes `used_unknown` from `object_count_used_unknown`.
+
+CRQ `quota_used` follows the namespace presence contract: omitted when no public resource is applicable; applicable fields emitted and non-applicable fields omitted; field-level `null` for applicable-but-unknown; `0` only for an observed zero. Unknown operands cannot create headroom, capacity, savings, notifications, grouped totals, history, or trends; public savings remain available only for complete public tightening formulas, including the object-count-only `unknown` exception. Unknown/non-computable utilization, risk, and savings sort last in both directions.
 
 Example request:
 
@@ -2178,12 +2205,17 @@ Example response snippet:
       "risk_level": "low",
       "quota_hard": {
         "cpu_request_millicores": 500000,
+        "cpu_limit_millicores": null,
         "memory_request_bytes": 1099511627776,
+        "memory_limit_bytes": null,
         "storage_request_bytes": 107374182400,
         "pods": 500
       },
       "quota_used": {
         "cpu_request_millicores": 175000,
+        "cpu_limit_millicores": null,
+        "memory_request_bytes": 131941395333,
+        "memory_limit_bytes": null,
         "storage_request_bytes": 53687091200,
         "pods": 120
       },
@@ -2237,7 +2269,8 @@ Object-count resources (`count/deployments.apps`, `count/secrets`, etc.) contrib
 When Koku cost model rates change, masu triggers
 `POST /api/cost-management/v1/internal/recalculate-savings` with
 `recommendation_types` including `cluster-quota` to refresh `estimated_savings` on
-existing tighten rows.
+savings-eligible public tightening formulas (including the object-count-only `unknown`
+exception), not only on rows whose final verdict is `tighten`.
 
 Example `group_by[cluster]` response snippet:
 

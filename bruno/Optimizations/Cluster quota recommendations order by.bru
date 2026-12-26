@@ -26,10 +26,11 @@ docs {
   |---------|----------|----------|
   | cluster_quota_name | asc | CRQ object name (default sort key) |
   | utilization | desc | Max CPU/memory/storage/pods % (object-count excluded) |
-  | risk_level | desc | high → medium → low → none |
-  | estimated_monthly_savings | desc | tighten rows only |
+  | risk_level | desc | high → medium → low → none → unknown |
+  | estimated_monthly_savings | desc | savings-eligible public tightening formulas |
 
-  order_how: asc | desc (default desc when order_by is set)
+  order_how: asc | desc (default desc when order_by is set). Unknown/non-computable
+  utilization, risk, and savings sort last in both directions.
 }
 
 settings {

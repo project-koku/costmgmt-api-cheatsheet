@@ -3132,7 +3132,29 @@ GET /api/cost-management/v1/recommendations/openshift/settings/terms?recommendat
 <p>The first ingestion cycle after enabling quota collects namespace quota snapshots; recommendations that depend on container aggregates may appear from the <strong>second</strong> cycle onward when container CSV is present in the payload.</p>
 </div>
 <div class="paragraph">
-<p>Object-count metrics (<code>objectcounts.<strong></code> / aggregated <code>object_count_</strong></code> in operator CSVs) are ingested internally but are <strong>not</strong> exposed in API <code>quota_hard</code> / <code>quota_used</code> / <code>utilization</code> fields. High object-count utilization still drives <code>raise</code> / <code>high</code> <code>risk_level</code> and notification code <strong>72</strong> (<code>QUOTA_BLOCKING</code>); object-count capacity is not monetized in <code>estimated_savings</code>.</p>
+<p>Object-count metrics (<code>objectcounts.<strong></code> / aggregated <code>object_count_</strong></code> in operator CSVs) are ingested internally but are <strong>not</strong> exposed in API <code>quota_hard</code> / <code>quota_used</code> / <code>utilization</code> fields. Known high object-count utilization still drives <code>raise</code> / <code>high</code> <code>risk_level</code> and notification code <strong>72</strong> (<code>QUOTA_BLOCKING</code>); object-count capacity is not monetized in <code>estimated_savings</code>.</p>
+</div>
+<div class="paragraph">
+<p><code>quota_used</code> preserves observed presence rather than coercing unknown to zero:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>the whole object is omitted when no public resource is applicable (object-count state alone cannot create it);</p>
+</li>
+<li>
+<p>when present, each applicable public field is emitted and non-applicable fields are omitted. The possible fields are <code>cpu_request_millicores</code>, <code>cpu_limit_millicores</code>, <code>memory_request_bytes</code>, <code>memory_limit_bytes</code>, <code>storage_request_bytes</code>, and <code>pods</code>;</p>
+</li>
+<li>
+<p>a <code>null</code> field is applicable but unknown (including legacy ambiguous zeroes), while <code>0</code> is an observed zero;</p>
+</li>
+<li>
+<p>unknown operands cannot create headroom, capacity, savings, notifications, grouped totals, history, or trends. Namespace CPU/memory formulas can still use independently complete container aggregates.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>A participating unknown normally produces <code>recommendation_type: unknown</code> and <code>risk_level: unknown</code>; an independent known-high signal can still yield <code>raise</code>/<code>high</code>. If only internal object-count usage is unknown, the final verdict/reason remain <code>unknown</code> / <code>object_count_used_unknown</code> while independently complete public capacity and monetary savings survive. Detail <code>explanation.recommendation_reason</code> distinguishes <code>used_unknown</code> from <code>object_count_used_unknown</code>. Savings-eligible rows therefore include complete public tightening formulas, not only rows whose final verdict is <code>tighten</code>.</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -3167,10 +3189,10 @@ GET /api/cost-management/v1/recommendations/openshift/quota/detail?cluster_uuid=
 <p><code>filter[quota_name]</code> — ResourceQuota object name (alias <code>filter[resource_quota_name]</code>)</p>
 </li>
 <li>
-<p><code>filter[recommendation_type]</code> — <code>tighten</code>, <code>raise</code>, <code>optimal</code>, or <code>none</code> (no recommendation generated yet)</p>
+<p><code>filter[recommendation_type]</code> — <code>tighten</code>, <code>raise</code>, <code>optimal</code>, <code>none</code>, or <code>unknown</code> (<code>unknown</code> means a participating used input is not known; it is not an observed zero)</p>
 </li>
 <li>
-<p><code>filter[risk_level]</code> — <code>high</code>, <code>medium</code>, <code>low</code>, or <code>none</code></p>
+<p><code>filter[risk_level]</code> — <code>high</code>, <code>medium</code>, <code>low</code>, <code>none</code>, or <code>unknown</code></p>
 </li>
 <li>
 <p><code>group_by[cluster]</code> or <code>group_by[project]</code> — aggregate rows (mutually exclusive)</p>
@@ -3207,6 +3229,9 @@ GET /api/cost-management/v1/recommendations/openshift/quota/detail?cluster_uuid=
 </div>
 </div>
 <div class="paragraph">
+<p>For <code>order_by=utilization</code>, <code>risk_level</code>, and <code>estimated_monthly_savings</code>, unknown or non-computable values sort after every known value in <strong>both</strong> <code>asc</code> and <code>desc</code> directions. <code>risk_level=unknown</code> sorts after <code>none</code>. Grouped totals omit incomplete member aggregates rather than presenting a partial SUM as complete. Cursors carry the nullable sort state and direction/mode, so do not mix them across a changed sort.</p>
+</div>
+<div class="paragraph">
 <p>Example response snippet:</p>
 </div>
 <div class="listingblock">
@@ -3223,13 +3248,27 @@ GET /api/cost-management/v1/recommendations/openshift/quota/detail?cluster_uuid=
       "risk_level": "low",
       "quota_hard": {
         "cpu_request_millicores": 100000,
-        "cpu_limit_millicores": null,
-        "memory_request_bytes": null,
-        "memory_limit_bytes": null
+        "cpu_limit_millicores": 200000,
+        "memory_request_bytes": 107374182400,
+        "memory_limit_bytes": null,
+        "storage_request_bytes": 536870912000,
+        "pods": 500
       },
-      "quota_used": { "cpu_request_millicores": 25000 },
+      "quota_used": {
+        "cpu_request_millicores": 25000,
+        "cpu_limit_millicores": null,
+        "memory_request_bytes": 0,
+        "memory_limit_bytes": null,
+        "storage_request_bytes": 0,
+        "pods": 42
+      },
       "quota_recommended": { "cpu_request_millicores": 36000 },
-      "utilization": { "cpu_request_percent": 25.0 },
+      "utilization": {
+        "cpu_request_percent": 25.0,
+        "memory_request_percent": 0.0,
+        "storage_request_percent": 0.0,
+        "pods_percent": 8.4
+      },
       "capacity_freed": { "cpu_millicores": 64000, "memory_bytes": 0 },
       "estimated_savings": { "value": "12.34", "units": "USD" },
       "last_observed_at": "2026-05-28T12:00:00Z"
@@ -3283,7 +3322,7 @@ Code <strong>73</strong> (<code>CLUSTER_QUOTA_AT_CAPACITY</code>) applies to Clu
 <p><code>GET /api/cost-management/v1/recommendations/openshift/quota/detail</code> returns one recommendation object (not wrapped in <code>data</code>). Required query parameters: <code>cluster_uuid</code>, <code>namespace</code> (alias <code>filter[project]</code>). Optional: <code>quota_name</code> (alias <code>filter[resource_quota_name]</code>) when multiple ResourceQuota objects exist in the namespace. Because it renders one object, <code>filter[cluster]</code> must resolve to one readable cluster; an alias matching several answers <code>400</code> (see <a href="#cluster-filter">cluster filter</a>).</p>
 </div>
 <div class="paragraph">
-<p>The response includes the same fields as a list row plus <code>headroom_basis_points</code> and a <code>history[]</code> array of per-resource snapshots for trend charts. Each history entry includes <code>recorded_at</code>, <code>resource</code>, <code>recommendation_type</code>, <code>risk_level</code>, and optional <code>recommended_hard</code>, <code>current_hard</code>, <code>current_used</code>, and <code>utilization_percent</code> from the previous observation.</p>
+<p>The response includes the same fields as a list row plus <code>headroom_basis_points</code> and a <code>history[]</code> array of per-resource snapshots for trend charts. Each history entry includes <code>recorded_at</code>, <code>resource</code>, <code>recommendation_type</code>, and <code>risk_level</code>. Presence-aware backends always emit <code>current_used</code>: <code>0</code> is an observed zero, while <code>null</code> means unknown or ambiguous legacy state. Pre-#1233 backends may omit <code>current_used</code>; consumers must treat that omission as unknown too. <code>recommended_hard</code>, <code>current_hard</code>, and <code>utilization_percent</code> remain optional. Detail <code>explanation.recommendation_reason</code> is <code>used_unknown</code> or <code>object_count_used_unknown</code> when applicable.</p>
 </div>
 <div class="paragraph">
 <p>Example detail request:</p>
@@ -3338,7 +3377,7 @@ GET /api/cost-management/v1/recommendations/openshift/quota/{quota-id}/trend?sta
 <p>Path parameter: <code>quota-id</code> (quota recommendation UUID). Optional query: <code>start_date</code> (YYYY-MM-DD, default 30 days ago), <code>end_date</code> (YYYY-MM-DD, default today).</p>
 </div>
 <div class="paragraph">
-<p>Each data point returns <code>date</code>, <code>cpu_request_hard_millicores</code>, <code>cpu_request_used_millicores</code>, <code>memory_request_hard_bytes</code>, <code>memory_request_used_bytes</code>. Values are nullable when the metric was not collected on that date. Data is sourced from <code>daily_namespace_quota_digests</code>.</p>
+<p>Each data point returns <code>date</code>, <code>cpu_request_hard_millicores</code>, <code>cpu_request_used_millicores</code>, <code>memory_request_hard_bytes</code>, <code>memory_request_used_bytes</code>. Used fields are emitted for every point: <code>null</code> means unknown (including a legacy ambiguous zero), while <code>0</code> is an observed zero. Hard fields are nullable when not collected on that date. Data is sourced from <code>daily_namespace_quota_digests</code>; an unknown used value must not be plotted as zero usage or zero headroom.</p>
 </div>
 </div>
 </div>
@@ -3376,10 +3415,10 @@ GET /api/cost-management/v1/recommendations/openshift/cluster-quota/detail?clust
 <p><code>filter[project]</code> — namespace that belongs to the CRQ selector (<code>filter[namespace]</code> accepted as alias)</p>
 </li>
 <li>
-<p><code>filter[recommendation_type]</code> — <code>tighten</code>, <code>raise</code>, <code>optimal</code>, or <code>none</code></p>
+<p><code>filter[recommendation_type]</code> — <code>tighten</code>, <code>raise</code>, <code>optimal</code>, <code>none</code>, or <code>unknown</code></p>
 </li>
 <li>
-<p><code>filter[risk_level]</code> — <code>high</code>, <code>medium</code>, <code>low</code>, or <code>none</code></p>
+<p><code>filter[risk_level]</code> — <code>high</code>, <code>medium</code>, <code>low</code>, <code>none</code>, or <code>unknown</code></p>
 </li>
 <li>
 <p><code>filter[tag:&lt;key&gt;]</code> — namespace label filter (requires <code>ROS_TAGS_ENABLED=true</code>; CRQs whose namespace selector includes a matching label)</p>
@@ -3402,7 +3441,10 @@ GET /api/cost-management/v1/recommendations/openshift/cluster-quota/detail?clust
 </ul>
 </div>
 <div class="paragraph">
-<p>Detail endpoint returns one CRQ recommendation object (not wrapped in <code>data</code>). The response includes a <code>history</code> array of per-resource snapshots (<code>recorded_at</code>, <code>resource</code>, <code>recommendation_type</code>, <code>risk_level</code>, and optional hard/used/utilization fields) for trend charts.</p>
+<p>Detail endpoint returns one CRQ recommendation object (not wrapped in <code>data</code>). The response includes a <code>history</code> array of per-resource snapshots for trend charts. Presence-aware backends always emit <code>current_used</code> with <code>0</code> versus <code>null</code> preserved; pre-#1233 backends may omit it, which also means unknown. Other hard/utilization fields remain optional. Detail <code>explanation.recommendation_reason</code> distinguishes <code>used_unknown</code> from <code>object_count_used_unknown</code>.</p>
+</div>
+<div class="paragraph">
+<p>CRQ <code>quota_used</code> follows the namespace presence contract: omitted when no public resource is applicable; applicable fields emitted and non-applicable fields omitted; field-level <code>null</code> for applicable-but-unknown; <code>0</code> only for an observed zero. Unknown operands cannot create headroom, capacity, savings, notifications, grouped totals, history, or trends; public savings remain available only for complete public tightening formulas, including the object-count-only <code>unknown</code> exception. Unknown/non-computable utilization, risk, and savings sort last in both directions.</p>
 </div>
 <div class="paragraph">
 <p>Example request:</p>
@@ -3430,12 +3472,17 @@ GET /api/cost-management/v1/recommendations/openshift/cluster-quota/detail?clust
       "risk_level": "low",
       "quota_hard": {
         "cpu_request_millicores": 500000,
+        "cpu_limit_millicores": null,
         "memory_request_bytes": 1099511627776,
+        "memory_limit_bytes": null,
         "storage_request_bytes": 107374182400,
         "pods": 500
       },
       "quota_used": {
         "cpu_request_millicores": 175000,
+        "cpu_limit_millicores": null,
+        "memory_request_bytes": 131941395333,
+        "memory_limit_bytes": null,
         "storage_request_bytes": 53687091200,
         "pods": 120
       },
@@ -3520,7 +3567,8 @@ GET /api/cost-management/v1/recommendations/openshift/cluster-quota/detail?clust
 <p>When Koku cost model rates change, masu triggers
 <code>POST /api/cost-management/v1/internal/recalculate-savings</code> with
 <code>recommendation_types</code> including <code>cluster-quota</code> to refresh <code>estimated_savings</code> on
-existing tighten rows.</p>
+savings-eligible public tightening formulas (including the object-count-only <code>unknown</code>
+exception), not only on rows whose final verdict is <code>tighten</code>.</p>
 </div>
 <div class="paragraph">
 <p>Example <code>group_by[cluster]</code> response snippet:</p>
@@ -5934,7 +5982,7 @@ GET /api/cost-management/v1/reports/aws/costs/?group_by[account]=*&amp;exclude[a
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-12-23 16:01:15 +0100
+Last updated 2026-12-26 14:14:15 +0100
 </div>
 </div>
 </body>

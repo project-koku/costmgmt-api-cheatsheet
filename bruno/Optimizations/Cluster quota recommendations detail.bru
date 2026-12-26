@@ -17,7 +17,12 @@ headers {
 docs {
   Required query params: cluster_uuid (cluster UUID), cluster_quota_name (CRQ object name).
   Returns one CRQ recommendation (not wrapped in data[]) with quota_hard/used/recommended,
-  utilization, notifications (codes 70-73), and history[] per resource.
+  utilization, notifications (codes 70-73), detail explanation.recommendation_reason, and
+  history[] per resource. quota_used is omitted when no public resource is applicable;
+  applicable fields are emitted and non-applicable fields omitted, with
+  null=applicable-but-unknown and 0=observed zero.
+  Presence-aware backends always emit history[].current_used as null or a value;
+  pre-#1233 backends may omit it, which also means unknown.
 }
 
 settings {
